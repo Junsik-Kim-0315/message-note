@@ -6,10 +6,12 @@
     structure: '전체 구조', start_cue: '설교 시작 신호', end_cue: '설교 끝 신호', intro: '도입 방식', point_markers: '대지 나누는 표현',
     transitions: '자주 쓰는 연결·강조 표현', illustrations: '예화·간증', application: '적용·결단 촉구', closing: '마무리',
   };
-  // '설교자A 목사', '설교자A목사님' 모두 같은 사람으로 본다
+  // '홍길동 목사', '홍길동목사님' 모두 같은 사람으로 본다
   const keyOf = (preacher) => (preacher || '').trim().replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s*(담임|원로|부)?\s*(목사|전도사|강도사|선교사|장로|교수)님?$/, '').trim() || '공통';
   const fileOf = (preacher) => `설교패턴_${keyOf(preacher)}.json`;
+  // 저장소(공개)에 둔 기본 패턴 파일은 실명 대신 이름에서 만든 코드로 찾는다(FNV-1a 32비트). 실명은 휴대폰·드라이브에만 둔다.
+  const codeOf = (preacher) => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(keyOf(preacher))) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
   const empty = (preacher) => ({ preacher: keyOf(preacher), sermons: 0, updated: '', patterns: {}, term_fixes: {}, history: [] });
 
   function localGet(preacher) {
@@ -25,10 +27,10 @@
       if (d && (!p || (d.sermons || 0) > (p.sermons || 0))) p = d;
     } catch (e) {}
     p = p || empty(preacher);
-    // 직접 분석해 둔 기본 패턴(profiles/설교자.json)이 있으면 합쳐 둔다. 기본 패턴이 고쳐지면(version) 다시 합친다.
+    // 직접 분석해 둔 기본 패턴(profiles/p-코드.json)이 있으면 합쳐 둔다. 기본 패턴이 고쳐지면(version) 다시 합친다.
     {
       try {
-        const r = await fetch(`profiles/${encodeURIComponent(keyOf(preacher))}.json?v=${window.APP_VERSION || ''}`);
+        const r = await fetch(`profiles/p-${codeOf(preacher)}.json?v=${window.APP_VERSION || ''}`);
         if (r.ok) {
           const s = await r.json();
           const ver = s.version || s.updated || '1';
