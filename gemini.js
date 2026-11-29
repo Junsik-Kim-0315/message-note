@@ -694,12 +694,18 @@ ${transcript}`;
     (doc.body || []).forEach((b) => { b.paragraphs = arr(b.paragraphs); });
     return n;
   }
-  // 점검표 점수: 한 장 분량은 무게 3(한 장을 넘기면 PDF가 깨지므로 다른 항목보다 중요)
-  const score = (ck) => ck.filter((c) => c.ok).length + (ck.find((c) => c.key === 'length')?.ok ? 2 : 0);
+  // 필수 항목: 이게 빠졌을 때만 보충 라운드를 돌린다. 나머지(권장)는 점수에만 반영한다(사용자 승인 2026-11-29).
+  const REQUIRED = new Set(['theme', 'christ', 'devil', 'stated', 'pair', 'numbered', 'length']);
+  const missReq = (ck) => ck.filter((c) => !c.ok && REQUIRED.has(c.key));
+  // 점검표 점수: 통과 1점, 필수 항목은 1점 더, 한 장 분량은 무게 3(한 장을 넘기면 PDF가 깨지므로 다른 항목보다 중요)
+  const score = (ck) => ck.reduce((a, c) => a + (c.ok ? 1 + (REQUIRED.has(c.key) ? 1 : 0) + (c.key === 'length' ? 1 : 0) : 0), 0);
+  // 보충본이 이미 통과했던 필수 항목을 빠뜨렸는가(그러면 점수가 높아도 받지 않는다)
+  const lostReq = (before, after) => before.filter((c) => c.ok && REQUIRED.has(c.key)).filter((c) => !after.find((x) => x.key === c.key)?.ok);
   // 같은 요청이라도 모델 답이 매번 달라, 예전엔 사용자가 여러 번 돌려 괜찮은 것을 골랐다.
   // 이제 앱이 같은 요청을 여러 개 동시에 보내 점검표 점수가 가장 높은 것을 고른다(걸리는 시간은 한 번과 거의 같다).
   const DRAFTS = 2; // 정리본 첫 작성 후보 수
   const FIXES = 2; // 보완 라운드마다 후보 수
+  const MAX_FIX = 2; // 보완 라운드 최대 횟수(필수 항목이 빠졌을 때만)
   async function bestOf(n, make, judge, tag) {
     const res = await Promise.allSettled(Array.from({ length: n }, (_, i) => make(i)));
     const ok = res.filter((r) => r.status === 'fulfilled' && r.value && Array.isArray(r.value.body) && r.value.body.length).map((r) => r.value);
@@ -756,6 +762,18 @@ ${transcript}`;
       const best = [...window.MN_CORE_CANDS].map((c) => ({ ...c, s: c.score + (topW.some((w) => c.text.includes(w)) ? 2 : 0) + (c.text.length >= 40 ? 1 : 0) })).sort((a, b) => b.s - a.s)[0];
       if (best) { notes.stated_core = best.text; Debug.log('stated-core-fallback', { picked: best.text, candidates: window.MN_CORE_CANDS }); }
     }
+    // 앱이 직접 고칠 수 있는 것(광고·인사 묘사 빼기, 설교자가 밝힌 핵심 넣기, '주님'→'그리스도', 빨강 보충)은
+    // 후보를 채점하기 전에 먼저 적용한다. 그래야 어차피 앱이 고칠 항목 때문에 보충 라운드가 헛돌지 않고 후보도 공정하게 비교된다.
+    const scTidy = tidyCore(notes.stated_core);
+    const autofix = (d) => {
+      stripNoise(d);
+      if (scTidy && (!d.stated_core || overlap(scTidy, norm(d.stated_core)) < 0.6)) d.stated_core = scTidy;
+      if (d.stated_core) d.stated_core = tidyCore(d.stated_core);
+      d._lord = (d._lord || 0) + lordToChrist(d);
+      d._autoRed = (d._autoRed || 0) + redAll(d);
+      return d;
+    };
+    const judge = (d) => checkDoc(autofix(d), notes, theme, meta);
     // 정리본의 주인공: 노트의 중심 주제 → 가장 무거운 본문 핵심어 → 사용자가 적은 제목의 첫 말
     const theme = String(notes.central_theme || [...(notes.text_keys || [])].sort((a, b) => (b.weight || 0) - (a.weight || 0))[0]?.key || (meta.title || '').split(/[\s,·]/)[0] || '').trim();
     // 상시 축(그리스도·영적 싸움·재창조)과 이번 본문 핵심어 가운데 받아쓰기에 실제로 나온 말은 정리본에서 빠지지 않게 목록으로 넘긴다
@@ -820,18 +838,20 @@ ${profileText}
 ${JSON.stringify(notes, null, 1)}`;
     // 정리본 후보를 여러 개 동시에 만들어 점검표 점수가 가장 높은 것으로 시작한다
     const first = await bestOf(DRAFTS, (i) => call(cfg, cfg.anaModel, [{ text: prompt }], { json: true, temperature: 0.3 + i * 0.15, thinking: 'high', timeoutMs: 360000, label: `doc(2단계 한 장 정리 ${i + 1}/${DRAFTS})` }),
-      (d) => checkDoc(d, notes, theme, meta), 'doc');
-    // 점검표로 한꺼번에 검사하고, 빠진 항목만 보충한다(최대 3번). 이미 맞는 부분은 그대로 둔다.
+      judge, 'doc');
+    // 점검표로 한꺼번에 검사하고, 필수 항목이 빠졌을 때만 보충한다(최대 2번, 나아지지 않으면 바로 멈춤). 이미 맞는 부분은 그대로 둔다.
     let out = first.d;
     onStep?.(3);
     let check = first.ck;
     Debug.log('check', { round: 0, theme, mustKeys: counted, check: check.map(({ key, ok, detail }) => ({ key, ok, detail })) });
-    for (let round = 0; round < 3 && check.some((c) => !c.ok); round++) {
-      const miss = check.filter((c) => !c.ok);
-      onStep?.(3, { round: round + 1, miss: miss.length });
+    for (let round = 0; round < MAX_FIX && missReq(check).length; round++) {
+      // 필수 항목을 먼저, 권장 항목은 뒤에(같이 보충하되 필수가 우선)
+      const miss = [...missReq(check), ...check.filter((c) => !c.ok && !REQUIRED.has(c.key))];
+      onStep?.(3, { round: round + 1, miss: missReq(check).length });
       try {
         const fixPrompt = `아래 설교 정리본(JSON)을 점검표로 검사했더니 다음 항목이 빠졌거나 약합니다.
-${miss.map((c, i) => `${i + 1}. ${c.label}: ${c.detail}\n   → ${c.fix}`).join('\n')}
+${miss.map((c, i) => `${i + 1}. ${REQUIRED.has(c.key) ? '[필수] ' : ''}${c.label}: ${c.detail}\n   → ${c.fix}`).join('\n')}
+[필수] 항목을 먼저 채우세요. 나머지는 분량이 허락하는 만큼만 보충하세요.
 
 이미 통과한 항목은 아래 기준을 계속 지켜야 합니다(보충하다가 이 항목이 빠지면 보충 결과는 버려집니다):
 ${check.filter((c) => c.ok && c.key !== 'length').map((c) => `- ${c.label}: 지금 상태 ${c.detail}`).join('\n') || '- 없음'}
@@ -845,13 +865,14 @@ ${JSON.stringify(out, null, 1)}
 [설교 노트]
 ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, sections: notes.sections, theme_notes: notes.theme_notes, contrast: notes.contrast, break_keys: notes.break_keys, spiritual_warfare: notes.spiritual_warfare, christ_side: notes.christ_side, text_keys: notes.text_keys, detail_keys: notes.detail_keys, points: notes.points }, null, 1)}`;
         // 보충도 후보 여러 개를 동시에 만들어 가장 나은 것만 본다
-        const best = await bestOf(FIXES, (i) => call(cfg, cfg.anaModel, [{ text: fixPrompt }], { json: true, temperature: 0.2 + i * 0.2, thinking: 'high', timeoutMs: 360000, label: `fix(점검표 보충 ${round + 1}-${i + 1})` }),
-          (d) => checkDoc(d, notes, theme, meta), `fix${round + 1}`);
-        // 보충한 결과가 점수를 올렸을 때만 바꾼다(같은 점수면 그대로 두어 이리저리 흔들리지 않게)
-        const accept = best.sc > score(check);
-        Debug.log('check', { round: round + 1, accepted: accept, check: best.ck.map(({ key, ok, detail }) => ({ key, ok, detail })) });
+        const best = await bestOf(FIXES, (i) => call(cfg, cfg.anaModel, [{ text: fixPrompt }], { json: true, temperature: 0.2 + i * 0.2, thinking: 'medium', timeoutMs: 300000, label: `fix(점검표 보충 ${round + 1}-${i + 1})` }),
+          judge, `fix${round + 1}`);
+        // 점수를 올리고, 이미 통과한 필수 항목을 하나도 잃지 않았을 때만 바꾼다(흔들림 방지)
+        const lost = lostReq(check, best.ck).map((c) => c.key);
+        const accept = best.sc > score(check) && !lost.length;
+        Debug.log('check', { round: round + 1, accepted: accept, lost, score: [score(check), best.sc], check: best.ck.map(({ key, ok, detail }) => ({ key, ok, detail })) });
         if (accept) { out = best.d; check = best.ck; }
-        else if (round >= 1) break; // 두 번째 보완부터는 나아지지 않으면 더 돌리지 않는다
+        else break; // 나아지지 않으면 더 돌려도 시간만 든다
       } catch (e) { Debug.log('fix-error', { round: round + 1, message: e.message }); if (!/연결|network|load failed|fetch/i.test(e.message)) break; /* 연결 문제면 다음 라운드로 한 번 더, 그 밖의 실패는 지금 결과로 진행 */ }
     }
     // 한 장을 넘으면 줄이기만 하는 단계를 한 번 더 한다(내용·표시는 그대로, 문장만 압축)
@@ -869,11 +890,13 @@ ${MARK_RULES}
 ${JSON.stringify(out, null, 1)}`;
         const short = await call(cfg, cfg.anaModel, [{ text: shortPrompt }], { json: true, temperature: 0.2, thinking: 'medium', timeoutMs: 300000, label: 'shorten(한 장으로 줄이기)' });
         if (short && Array.isArray(short.body) && short.body.length) {
-          const again = checkDoc(short, notes, theme, meta);
+          const again = judge(short);
           const lenOk = again.find((c) => c.key === 'length')?.ok;
           const lost = check.filter((c) => c.ok).length - (again.filter((c) => c.ok).length - 1);
-          Debug.log('check', { round: 'shorten', accepted: lenOk && lost <= 1, check: again.map(({ key, ok, detail }) => ({ key, ok, detail })) });
-          if (lenOk && lost <= 1) { out = short; check = again; }
+          const lostR = lostReq(check, again).filter((c) => c.key !== 'length');
+          const accept = lenOk && lost <= 1 && !lostR.length;
+          Debug.log('check', { round: 'shorten', accepted: accept, lost: lostR.map((c) => c.key), check: again.map(({ key, ok, detail }) => ({ key, ok, detail })) });
+          if (accept) { out = short; check = again; }
         }
       } catch (e) { Debug.log('fix-error', { round: 'shorten', message: e.message }); }
     }
@@ -906,10 +929,12 @@ ${vs.map((s, i) => `${i + 1}. ${s}`).join('\n')}` }], { json: true, temperature:
       check = checkDoc(out, notes, theme, meta);
     }
     if (out.stated_core) out.stated_core = tidyCore(out.stated_core);
-    out._lord = lordToChrist(out);
+    // 보충·줄이기·말투 고치기로 새로 생긴 '주님'과 표시 밖 마귀 쪽 말을 한 번 더 마무리한다(채점 전에도 같은 처리를 했다)
+    out._lord = (out._lord || 0) + lordToChrist(out);
     // 빨강 마무리: 표시 밖에 남은 마귀·사단·저주·참소·흑암·결박 등을 빨강으로 감싼다
-    out._autoRed = redAll(out);
-    if (out._autoRed) check = checkDoc(out, notes, theme, meta);
+    const red2 = redAll(out);
+    out._autoRed = (out._autoRed || 0) + red2;
+    if (red2) check = checkDoc(out, notes, theme, meta);
     out._check = check.map(({ key, label, ok, detail }) => ({ key, label, ok, detail }));
     out._notes = notes;
     out._theme = theme;
