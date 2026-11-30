@@ -32,6 +32,29 @@
     return out;
   }
 
+  // 사용자가 설정의 '받아쓰기 맞춤 용어'에 적은 교정('잘못 → 바름' 한 줄씩). 실명 교정은 저장소에 두지 않고 이렇게 휴대폰 설정에 적는다.
+  // 학습한 교정보다 우선하고, 이와 반대로 고친 학습 교정(예: 바름→잘못)은 지운다. 'A → A'는 A를 고치지 말라는 뜻.
+  function userFixes() {
+    const out = {};
+    const src = typeof window.MN_USER_TERMS === 'function' ? window.MN_USER_TERMS() : window.MN_USER_TERMS;
+    for (const line of String(src || '').split(/\n+/)) {
+      const m = line.split(/\s*(?:→|->|=>)\s*/);
+      if (m.length === 2 && m[0].trim() && m[1].trim()) out[m[0].trim()] = m[1].trim();
+    }
+    return out;
+  }
+  function applyUser(fixes) {
+    const u = userFixes();
+    const out = { ...(fixes || {}) };
+    for (const [w, r] of Object.entries(u)) {
+      for (const [k, v] of Object.entries(out)) {
+        if (k === w || (v.includes(w) && k.includes(r) && w !== r)) delete out[k]; // 같은 말의 다른 교정·반대 방향 교정
+      }
+      if (w !== r) out[w] = r;
+    }
+    return out;
+  }
+
   function localGet(preacher) {
     try { return JSON.parse(localStorage.getItem('mn_profile_' + keyOf(preacher))) || null; } catch (e) { return null; }
   }
@@ -45,7 +68,7 @@
       if (d && (!p || (d.sermons || 0) > (p.sermons || 0))) p = d;
     } catch (e) {}
     p = p || empty(preacher);
-    p.term_fixes = tidyFixes(p.term_fixes);
+    p.term_fixes = applyUser(tidyFixes(p.term_fixes));
     // 직접 분석해 둔 기본 패턴(profiles/p-코드.json)이 있으면 합쳐 둔다. 기본 패턴이 고쳐지면(version) 다시 합친다.
     {
       try {
@@ -58,7 +81,7 @@
           p.guide = s.guide || []; p.vocab = s.vocab || [];
           delete p.refs;
           for (const f of FIELDS) p.patterns[f] = [...(p.patterns[f] || []), ...((s.patterns || {})[f] || [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 12);
-          p.term_fixes = tidyFixes({ ...(s.term_fixes || {}), ...(p.term_fixes || {}) });
+          p.term_fixes = applyUser(tidyFixes({ ...(s.term_fixes || {}), ...(p.term_fixes || {}) }));
           p.seedFrom = (s.history || []).map((h) => h.title).join(', '); // 기본 패턴의 출처 (편수에는 넣지 않음)
         }
       } catch (e) {}
@@ -99,7 +122,7 @@
       const w = String(t.wrong || '').trim(), r = String(t.right || '').trim();
       if (w && r && w !== r) p.term_fixes[w] = r;
     }
-    p.term_fixes = tidyFixes(p.term_fixes);
+    p.term_fixes = applyUser(tidyFixes(p.term_fixes));
     const keys = Object.keys(p.term_fixes);
     if (keys.length > 120) keys.slice(0, keys.length - 120).forEach((k) => delete p.term_fixes[k]);
     const h = { id: sessionId, date: meta.date, title: meta.title || notes?.title_guess || '', points: (notes?.points || []).length };
@@ -127,7 +150,7 @@
     if (termsText(p)) lines.push(`- 자주 잘못 받아쓰는 말: ${termsText(p)}`);
     return lines.join('\n');
   }
-  const termsText = (p) => Object.entries(tidyFixes(p?.term_fixes)).slice(-60).map(([w, r]) => `${w}→${r}`).join(', ');
+  const termsText = (p) => Object.entries(applyUser(tidyFixes(p?.term_fixes))).slice(-60).map(([w, r]) => `${w}→${r}`).join(', ');
 
   function toHtml(p, esc) {
     if (!p || (!p.sermons && !p.guide?.length && !p.patterns?.structure?.length)) return '<p class="hint">아직 학습한 설교가 없어요. 정리를 한 번 하면 여기에 쌓여요.</p>';

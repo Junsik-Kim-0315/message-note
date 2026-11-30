@@ -1335,7 +1335,10 @@
     };
   }
   $('btnSettings').addEventListener('click', openSettings);
-  $('btnSaveCfg').addEventListener('click', () => { cfg = readCfg(); store.set('mn_cfg', cfg); toast('저장했어요.'); });
+  $('btnSaveCfg').addEventListener('click', () => {
+    cfg = readCfg(); store.set('mn_cfg', cfg); toast('저장했어요.');
+    Learn.load(readMeta().preacher).then((p) => { window.MN_TERMS = Learn.termsText(p); }).catch(() => {}); // 맞춤 용어의 교정을 바로 반영
+  });
   $('btnTest').addEventListener('click', async () => {
     $('testState').textContent = '확인 중…';
     try { if (!fileBusy && !finalBusy) { stopFlag = false; Gemini.resume(); } await Gemini.ping(readCfg()); $('testState').textContent = 'Gemini 연결 정상이에요.'; }
@@ -1360,6 +1363,7 @@
 
   $('appFoot').textContent = `말씀 정리 · 앱 버전 ${window.APP_VERSION || ''}`;
 
+  window.MN_USER_TERMS = () => cfg.sttTerms || ''; // 맞춤 용어의 '잘못 → 바름' 줄은 학습 교정보다 우선 (learn.js)
   async function boot() {
     Learn.load(readMeta().preacher).then((p) => { window.MN_TERMS = Learn.termsText(p); }).catch(() => {});
     if (new URLSearchParams(location.search).has('demo')) {

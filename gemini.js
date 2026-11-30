@@ -237,7 +237,7 @@
   // 이 모델을 못 쓰거나(오류) 구간 지정이 필요한 곳에서 대신 쓸 범용 모델
   const sttFallback = (cfg) => (isTranscribeModel(cfg.anaModel) ? 'gemini-3.8-flash' : cfg.anaModel || 'gemini-3.8-flash');
   function sttVocab(cfg) {
-    const own = String(cfg.sttTerms || '').split(/\n+/); // 한 줄에 하나('금, 은, 동'처럼 쉼표가 든 말도 그대로)
+    const own = String(cfg.sttTerms || '').split(/\n+/).map((l) => l.split(/\s*(?:→|->|=>)\s*/).pop()); // 한 줄에 하나('금, 은, 동'처럼 쉼표가 든 말도 그대로), '잘못 → 바름'이면 바름만
     // 학습한 바른 표기(잘못→바름의 '바름')와 설교자 핵심 어휘도 알려 준다
     const fixes = String(window.MN_TERMS || '').split(/,\s*/).map((x) => x.split('→')[1]);
     const vocab = window.MN_VOCAB || [];
