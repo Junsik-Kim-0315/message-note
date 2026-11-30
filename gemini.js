@@ -48,7 +48,9 @@
   const BUDGET = { low: 512, medium: 4096, high: 12288 }; // 2.5 모델용: 단계 이름을 예산으로
   function thinkingConfig(model, thinking) {
     if (thinking == null) return null;
-    if (typeof thinking === 'number') return { thinkingBudget: thinking }; // 받아쓰기(0) 등 예전 그대로
+    // 받아쓰기는 생각을 끄려고 0을 보낸다. 3.x 이후 모델은 숫자 예산을 거절하거나(그러면 기본 medium으로 돌아 느려짐) 0을 못 받으니 가장 낮은 low로.
+    if (thinking === 0 && isNewGen(model)) return { thinkingLevel: 'low' };
+    if (typeof thinking === 'number') return { thinkingBudget: thinking };
     return isNewGen(model) ? { thinkingLevel: thinking } : { thinkingBudget: BUDGET[thinking] ?? 4096 };
   }
 
@@ -225,7 +227,93 @@
     });
   }
 
+  // 최종 정리(설교 노트·정리본 후보)에 쓸 모델: 따로 고르지 않았으면 정리·분석 모델
+  const docModel = (cfg) => String(cfg.docModel || '').trim() || cfg.anaModel;
+
+  // ---------- 받아쓰기 전용 모델 (gemini-3.5-transcribe) ----------
+  // generateContent가 아니라 Interactions API를 쓰고, 지시문 대신 언어·모드·맞춤 용어 목록을 받는다.
+  // 공식 예시는 Files API로 올린 소리 파일만 보여 주므로 조각마다 파일로 올린 뒤 받아쓴다.
+  const isTranscribeModel = (model) => /transcribe/i.test(String(model || ''));
+  // 이 모델을 못 쓰거나(오류) 구간 지정이 필요한 곳에서 대신 쓸 범용 모델
+  const sttFallback = (cfg) => (isTranscribeModel(cfg.anaModel) ? 'gemini-3.8-flash' : cfg.anaModel || 'gemini-3.8-flash');
+  function sttVocab(cfg) {
+    const own = String(cfg.sttTerms || '').split(/\n+/); // 한 줄에 하나('금, 은, 동'처럼 쉼표가 든 말도 그대로)
+    // 학습한 바른 표기(잘못→바름의 '바름')와 설교자 핵심 어휘도 알려 준다
+    const fixes = String(window.MN_TERMS || '').split(/,\s*/).map((x) => x.split('→')[1]);
+    const vocab = window.MN_VOCAB || [];
+    const out = [];
+    [...own, ...fixes, ...vocab].forEach((t) => { t = String(t || '').trim(); if (t && t.length <= 40 && !out.includes(t)) out.push(t); });
+    return out.slice(0, 100);
+  }
+  // 순차통역의 중국어·일본어 문장은 빼고 한국어만 남긴다(이 모델은 들리는 언어를 다 받아쓰므로)
+  function koreanOnly(text) {
+    return String(text || '').split(/(?<=[.!?。！？])\s+|\n+/).filter((sen) => {
+      const t = sen.replace(/\s/g, '');
+      if (!t) return false;
+      const foreign = (t.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length;
+      const hangul = (t.match(/[\uac00-\ud7a3]/g) || []).length;
+      return hangul > 0 && foreign / t.length < 0.3;
+    }).join(' ').trim();
+  }
+  async function transcribeDedicated(cfg, blob, mime, approxSec) {
+    const file = blob instanceof File ? blob : new File([blob], `seg.${/mpeg|mp3/.test(mime) ? 'mp3' : 'wav'}`, { type: mime });
+    const ref = await uploadFile(cfg, file);
+    const body = {
+      model: cfg.sttModel,
+      input: [{ type: 'audio', uri: ref.uri, mime_type: ref.mime }],
+      generation_config: { transcription_config: { language_codes: ['ko-KR'], mode: { type: 'verbatim' }, ...(sttVocab(cfg).length ? { custom_vocabulary: sttVocab(cfg) } : {}) } },
+    };
+    const timeoutMs = approxSec >= 60 ? 240000 : 90000;
+    const ctrl = new AbortController(); inflight.add(ctrl);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const t0 = Date.now();
+    try {
+      if (stopped) throw cancelErr();
+      const res = await fetch(`${API}/v1beta/interactions`, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+        body: JSON.stringify(body),
+      });
+      let data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.error?.message || '';
+        Debug.log('gemini-error', { label: 'stt-transcribe', model: cfg.sttModel, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
+        const err = new Error(res.status === 429 ? 'Gemini 사용 한도 초과(429): 잠시 뒤 자동으로 다시 해요' : `Gemini 오류 ${res.status}: ${msg}`.trim());
+        err.status = res.status;
+        const ri = (data.error?.details || []).find((d) => d.retryDelay);
+        if (ri) err.retryAfter = parseFloat(ri.retryDelay) * 1000;
+        throw err;
+      }
+      // 바로 끝나지 않았으면 끝날 때까지 기다린다
+      for (let i = 0; i < 120 && data.status && !/completed|failed|cancel/i.test(data.status) && data.id; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        if (stopped) throw cancelErr();
+        const id = String(data.id).startsWith('interactions/') ? data.id : `interactions/${data.id}`;
+        const r = await fetch(`${API}/v1beta/${id}`, { signal: ctrl.signal, headers: { 'x-goog-api-key': cfg.key } });
+        if (r.ok) data = await r.json();
+      }
+      if (/failed/i.test(data.status || '')) throw Object.assign(new Error('받아쓰기 전용 모델이 이 구간을 처리하지 못했어요.'), { status: 500 });
+      const text = data.output_text
+        || (data.steps || []).flatMap((st) => st.content || []).filter((c) => c.type === 'text' || c.text).map((c) => c.text || '').join(' ')
+        || (data.outputs || []).map((o) => o.text || '').join(' ');
+      return koreanOnly(text);
+    } catch (e) {
+      if (stopped) throw cancelErr();
+      if (e.name === 'AbortError') { const t = new Error(`Gemini 응답이 너무 오래 걸려요 (${Math.round(timeoutMs / 1000)}초 넘음).`); t.status = 'timeout'; throw t; }
+      throw e;
+    } finally { clearTimeout(timer); inflight.delete(ctrl); }
+  }
+  // 전용 모델이 요청 형식 등으로 거절하면(400·404) 그 구간은 범용 모델로 받아쓴다. 한도(429)·시간 초과는 앱의 재시도에 맡긴다.
+  async function viaDedicated(cfg, blob, mime, approxSec, fallback) {
+    try { return await transcribeDedicated(cfg, blob, mime, approxSec); } catch (e) {
+      if (isCancel(e) || !(e.status >= 400 && e.status < 500 && e.status !== 429)) throw e;
+      Debug.log('gemini-error', { label: 'stt-transcribe', status: 'fallback', message: String(e.message || '').slice(0, 300) });
+      return fallback();
+    }
+  }
+
   async function transcribe(cfg, blob, prevTail, { mime = 'audio/wav', approxSec = 30 } = {}) {
+    if (isTranscribeModel(cfg.sttModel)) return viaDedicated(cfg, blob, mime, approxSec, () => transcribe({ ...cfg, sttModel: sttFallback(cfg) }, blob, prevTail, { mime, approxSec }));
     const len = approxSec >= 60 ? `약 ${Math.round(approxSec / 60)}분` : `약 ${approxSec}초`;
     const prompt = `이 오디오는 한국 교회 현장 예배 녹음의 ${len} 구간입니다.
 들리는 말을 한국어로 처음부터 끝까지 빠짐없이 그대로 받아쓰세요. 요약하거나 줄이지 마세요.
@@ -244,6 +332,7 @@ ${window.MN_TERMS ? `- 이전에 자주 잘못 받아쓴 말(잘못→바름): $
 
   // 첫 받아쓰기가 '(없음)'이나 '(찬양)'처럼 비어 돌아왔을 때 다시 묻는 짧은 지시
   async function transcribePlain(cfg, blob) {
+    if (isTranscribeModel(cfg.sttModel)) cfg = { ...cfg, sttModel: sttFallback(cfg) }; // 다시 묻는 건 지시문이 있는 범용 모델로
     const prompt = `이 오디오(약 30초)에서 들리는 한국어 말을 처음부터 끝까지 그대로 받아쓰세요.
 중국어·일본어 등 외국어 부분은 빼고 한국어만 쓰세요. 배경 음악이 깔려 있어도 말소리는 받아쓰세요.
 머리말·영어 설명 없이 받아쓴 한국어 문장만 출력하세요. 한국어가 정말 한 마디도 없으면 아무것도 출력하지 마세요.`;
@@ -295,6 +384,7 @@ ${window.MN_TERMS ? `- 이전에 자주 잘못 받아쓴 말(잘못→바름): $
 
   const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   async function transcribeRange(cfg, ref, from, to) {
+    if (isTranscribeModel(cfg.sttModel)) cfg = { ...cfg, sttModel: sttFallback(cfg) }; // 전용 모델은 구간을 지정할 수 없어 범용 모델로
     const prompt = `이 오디오는 한국 교회 현장 예배 전체 녹음입니다. 그중 ${mmss(from)}부터 ${mmss(to)}까지 구간만 들리는 말을 한국어로 그대로 받아쓰세요.
 - 이 구간 밖의 내용은 절대 쓰지 마세요.
 - 성경 책 이름, 장·절, 교회 용어(은혜, 성령, 언약 등)는 바른 표기로 쓰세요.
@@ -436,12 +526,12 @@ ${profileText}
 ${transcript}`;
     const opt = { json: true, temperature: 0.2, thinking: 'high', timeoutMs: longWait(420000, transcript, 4000, 720000), label: 'notes(1단계 설교 노트)' };
     try {
-      return await call(cfg, cfg.anaModel, [{ text: prompt }], opt);
+      return await call(cfg, docModel(cfg), [{ text: prompt }], opt);
     } catch (e) {
       // 긴 설교에서 노트가 너무 길어 응답이 잘리거나 깨지면, 더 짧게 쓰라고 한 번 더 요청한다
       if (!/정리 결과를 읽지 못했어요/.test(e.message || '')) throw e;
       const short = prompt.replace('아래 JSON 하나만 출력하세요.', '아래 JSON 하나만 출력하세요. 앞선 응답이 너무 길어 잘렸으니 이번에는 간결하게: 인용은 한 문장씩만, 배열마다 항목은 많아야 6개, 전체 8,000자 이내로 쓰세요.');
-      return call(cfg, cfg.anaModel, [{ text: short }], opt);
+      return call(cfg, docModel(cfg), [{ text: short }], opt);
     }
   }
 
@@ -735,7 +825,7 @@ ${transcript}`;
   }
 
   async function finalDoc(cfg, meta, transcript, onStep, profileText) {
-    Debug.begin('final', { meta: { ...meta }, models: { stt: cfg.sttModel, ana: cfg.anaModel }, transcriptChars: String(transcript || '').length,
+    Debug.begin('final', { meta: { ...meta }, models: { stt: cfg.sttModel, ana: cfg.anaModel, doc: docModel(cfg) }, transcriptChars: String(transcript || '').length,
       repeated: window.MN_REPEATED || null, signals: window.MN_SIGNALS || '', numbered: window.MN_NUMBERED || null, vocab: window.MN_VOCAB || null, profile: cap(profileText, 8000) });
     try {
       const out = await finalDocInner(cfg, meta, transcript, onStep, profileText);
@@ -837,7 +927,7 @@ ${profileText}
 [설교 노트]
 ${JSON.stringify(notes, null, 1)}`;
     // 정리본 후보를 여러 개 동시에 만들어 점검표 점수가 가장 높은 것으로 시작한다
-    const first = await bestOf(DRAFTS, (i) => call(cfg, cfg.anaModel, [{ text: prompt }], { json: true, temperature: 0.3 + i * 0.15, thinking: 'high', timeoutMs: 360000, label: `doc(2단계 한 장 정리 ${i + 1}/${DRAFTS})` }),
+    const first = await bestOf(DRAFTS, (i) => call(cfg, docModel(cfg), [{ text: prompt }], { json: true, temperature: 0.3 + i * 0.15, thinking: 'high', timeoutMs: 360000, label: `doc(2단계 한 장 정리 ${i + 1}/${DRAFTS})` }),
       judge, 'doc');
     // 점검표로 한꺼번에 검사하고, 필수 항목이 빠졌을 때만 보충한다(최대 2번, 나아지지 않으면 바로 멈춤). 이미 맞는 부분은 그대로 둔다.
     let out = first.d;

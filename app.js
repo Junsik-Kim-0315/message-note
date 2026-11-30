@@ -5,7 +5,7 @@
   const TARGET_RATE = 16000;
 
   // ---------- 설정 ----------
-  const DEFAULT_CFG = { key: '', sttModel: 'gemini-2.5-flash', anaModel: 'gemini-2.5-flash', liveMin: 3, rpm: 8, micId: '', micLabel: '' };
+  const DEFAULT_CFG = { key: '', sttModel: 'gemini-3.8-flash', anaModel: 'gemini-3.8-flash', docModel: '', sttTerms: '', liveMin: 3, rpm: 8, micId: '', micLabel: '' };
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) {
@@ -1213,7 +1213,7 @@
     try { const p = await Learn.load(readMeta().preacher); profile = { preacher: p.preacher, sermons: p.sermons, seedVer: p.seedVer, guide: p.guide, vocab: p.vocab, term_fixes: p.term_fixes, patterns: p.patterns }; } catch (e) {}
     const data = {
       exportedAt: new Date().toISOString(), app: window.APP_VERSION || '', userAgent: navigator.userAgent,
-      models: { stt: cfg.sttModel, ana: cfg.anaModel }, liveMin: cfg.liveMin, rpm: cfg.rpm, hasKey: !!cfg.key, drive: Drive.hasToken(),
+      models: { stt: cfg.sttModel, ana: cfg.anaModel, doc: cfg.docModel || cfg.anaModel }, liveMin: cfg.liveMin, rpm: cfg.rpm, hasKey: !!cfg.key, drive: Drive.hasToken(),
       session: cur, historyCount: hist.length, lastBrokenResponse: lastraw,
       runs: window.MNDebug?.runs || [], recentErrors: window.MNDebug?.errors || [], profile,
     };
@@ -1232,7 +1232,7 @@
 
   // ---------- 설정 창 ----------
   function openSettings() {
-    $('cfgKey').value = cfg.key; $('cfgSttModel').value = cfg.sttModel; $('cfgAnaModel').value = cfg.anaModel; $('cfgLiveMin').value = cfg.liveMin; $('cfgRpm').value = cfg.rpm;
+    $('cfgKey').value = cfg.key; $('cfgSttModel').value = cfg.sttModel; $('cfgAnaModel').value = cfg.anaModel; $('cfgDocModel').value = cfg.docModel || ''; $('cfgSttTerms').value = cfg.sttTerms || ''; $('cfgLiveMin').value = cfg.liveMin; $('cfgRpm').value = cfg.rpm;
     $('googleState').textContent = Drive.hasToken() ? '연결됨' : '';
     $('testState').textContent = '';
     fillMics();
@@ -1287,6 +1287,8 @@
       key: $('cfgKey').value.trim(),
       sttModel: $('cfgSttModel').value.trim() || DEFAULT_CFG.sttModel,
       anaModel: $('cfgAnaModel').value.trim() || DEFAULT_CFG.anaModel,
+      docModel: $('cfgDocModel').value.trim(),
+      sttTerms: $('cfgSttTerms').value.trim(),
       liveMin: Math.min(15, Math.max(1, Number($('cfgLiveMin').value) || 3)),
       rpm: Math.min(60, Math.max(1, Number($('cfgRpm').value) || 8)),
       micId: $('cfgMic').value,

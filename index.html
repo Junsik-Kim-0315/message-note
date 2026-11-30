@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129b">
+<link rel="stylesheet" href="style.css?v=20261130a">
 </head>
 <body>
 <header class="topbar-wrap"><div class="topbar">
@@ -130,8 +130,21 @@
     </div>
     <p class="hint" id="micHint"></p>
     <p class="hint">맥에서 방송 소리를 녹음할 때는 "Loopback Record"를 고르세요. 막대가 움직이면 소리가 들어오는 거예요.</p>
-    <label>받아쓰기 모델<input id="cfgSttModel" placeholder="gemini-2.5-flash"></label>
-    <label>정리·분석 모델<input id="cfgAnaModel" placeholder="gemini-2.5-flash"></label>
+    <label>받아쓰기 모델<input id="cfgSttModel" list="sttModels" placeholder="gemini-3.8-flash"></label>
+    <datalist id="sttModels">
+      <option value="gemini-3.8-flash">범용 모델 (지금 방식)</option>
+      <option value="gemini-3.5-transcribe">받아쓰기 전용 (맞춤 용어 사용)</option>
+    </datalist>
+    <p class="hint">받아쓰기 전용 모델은 들리는 그대로 받아쓰고, 아래 맞춤 용어를 먼저 알아들어요. 긴 m4a 파일(구간 방식)은 범용 모델로 받아써요.</p>
+    <label>받아쓰기 맞춤 용어<textarea id="cfgSttTerms" rows="3" placeholder="한 줄에 하나씩. 예: 성막&#10;언약&#10;자주 나오는 사람 이름"></textarea></label>
+    <p class="hint">받아쓰기 전용 모델에서만 쓰여요. 100개 이하가 좋아요. 학습한 바른 표기도 자동으로 더해요.</p>
+    <label>정리·분석 모델 (실시간 정리·보완·줄이기)<input id="cfgAnaModel" list="anaModels" placeholder="gemini-3.8-flash"></label>
+    <label>최종 정리 모델 (설교 노트·정리본 후보)<input id="cfgDocModel" list="anaModels" placeholder="비우면 정리·분석 모델과 같아요"></label>
+    <datalist id="anaModels">
+      <option value="gemini-3.8-flash">빠르고 싼 기본</option>
+      <option value="gemini-4-neon">최신 상위 모델 (유료 키, 느림)</option>
+      <option value="gemini-3.1-pro-preview">Pro 미리보기</option>
+    </datalist>
     <label>실시간 정리 간격(분)<input id="cfgLiveMin" type="number" min="1" max="15" step="1"></label>
     <label>분당 받아쓰기 요청 수<input id="cfgRpm" type="number" min="1" max="60" step="1"></label>
     <p class="hint">무료 Gemini 키는 분당 약 10회까지라 8을 권해요. 유료 키면 올려도 돼요.</p>
@@ -157,12 +170,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script>window.APP_VERSION = '2026-11-29b';</script>
-<script src="markup.js?v=20261129b"></script>
-<script src="pdf.js?v=20261129b"></script>
-<script src="drive.js?v=20261129b"></script>
-<script src="learn.js?v=20261129b"></script>
-<script src="gemini.js?v=20261129b"></script>
-<script src="app.js?v=20261129b"></script>
+<script>window.APP_VERSION = '2026-11-30a';</script>
+<script src="markup.js?v=20261130a"></script>
+<script src="pdf.js?v=20261130a"></script>
+<script src="drive.js?v=20261130a"></script>
+<script src="learn.js?v=20261130a"></script>
+<script src="gemini.js?v=20261130a"></script>
+<script src="app.js?v=20261130a"></script>
 </body>
 </html>
