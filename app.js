@@ -273,7 +273,7 @@
     // '다음은 받아쓴 내용입니다' 같은 머리말은 버린다
     const english = (l) => !/[가-힣]/.test(l) && (l.match(/[A-Za-z]{2,}/g) || []).length >= 3;
     const preface = (l) => /^(다음은|아래는|이 오디오는|오디오의?|받아쓴|받아쓰기)[^.]{0,30}(내용|결과|받아쓰기|받아쓴|전사)[^.]{0,15}[.:：]?$/.test(l) || /^(transcription|transcript)\s*[:：]?$/i.test(l);
-    const kept = lines.filter((l) => !label(l) && !english(l) && !preface(l));
+    const kept = lines.map((l) => (window.Learn?.ENGLISH_META ? l.replace(window.Learn.ENGLISH_META, window.Learn.dropEnglish).trim() : l)).filter((l) => l && !label(l) && !english(l) && !preface(l));
     // 지시문을 되읊은 설명은 답 전체가 짧은 설명일 때만 버린다 (설교 속 '아무런 말도…' 같은 문장은 지키기)
     const rest = kept.join(' ');
     if (rest.length < 120 && meta.test(rest)) return '';
