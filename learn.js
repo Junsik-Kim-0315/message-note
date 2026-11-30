@@ -14,6 +14,47 @@
   const codeOf = (preacher) => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(keyOf(preacher))) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
   const empty = (preacher) => ({ preacher: keyOf(preacher), sermons: 0, updated: '', patterns: {}, term_fixes: {}, history: [] });
 
+  // 받아쓰기 교정 목록 다듬기: 쌓이다 보면 교정이 아닌 설명('식양→식양(설계 양식)'), 한 글자 교정('통→동', 통역·통치까지 바꿈),
+  // 'A / B' 묶음 키, 서로 반대로 고친 짝(A→B와 B→A)이 섞인다. 사용자 표기대로 '동(놋)'처럼 괄호 덧붙임은 뗀다.
+  function tidyFixes(obj) {
+    const out = {};
+    for (const [k0, r0] of Object.entries(obj || {})) {
+      const right = String(r0 || '').replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();
+      for (let w of String(k0 || '').split(/\s+\/\s+/)) {
+        w = w.trim();
+        if (!w || !right || w === right) continue;
+        if (w.replace(/\s/g, '').length < 2) continue;
+        if (right.startsWith(w) && /^\s*(목사|목사님|사모|장로|장로님)?$/.test(right.slice(w.length))) continue; // 설명·호칭만 붙인 것
+        delete out[w]; out[w] = right; // 나중 것이 앞선 것을 이기고 뒤로 간다
+      }
+    }
+    for (const [w, r] of Object.entries(out)) if (out[r] === w) { delete out[w]; delete out[r]; } // 서로 반대로 고친 짝은 어느 쪽이 맞는지 몰라 뺀다
+    return out;
+  }
+
+  // 사용자가 설정의 '받아쓰기 맞춤 용어'에 적은 교정('잘못 → 바름' 한 줄씩). 실명 교정은 저장소에 두지 않고 이렇게 휴대폰 설정에 적는다.
+  // 학습한 교정보다 우선하고, 이와 반대로 고친 학습 교정(예: 바름→잘못)은 지운다. 'A → A'는 A를 고치지 말라는 뜻.
+  function userFixes() {
+    const out = {};
+    const src = typeof window.MN_USER_TERMS === 'function' ? window.MN_USER_TERMS() : window.MN_USER_TERMS;
+    for (const line of String(src || '').split(/\n+/)) {
+      const m = line.split(/\s*(?:→|->|=>)\s*/);
+      if (m.length === 2 && m[0].trim() && m[1].trim()) out[m[0].trim()] = m[1].trim();
+    }
+    return out;
+  }
+  function applyUser(fixes) {
+    const u = userFixes();
+    const out = { ...(fixes || {}) };
+    for (const [w, r] of Object.entries(u)) {
+      for (const [k, v] of Object.entries(out)) {
+        if (k === w || (v.includes(w) && k.includes(r) && w !== r)) delete out[k]; // 같은 말의 다른 교정·반대 방향 교정
+      }
+      if (w !== r) out[w] = r;
+    }
+    return out;
+  }
+
   function localGet(preacher) {
     try { return JSON.parse(localStorage.getItem('mn_profile_' + keyOf(preacher))) || null; } catch (e) { return null; }
   }
@@ -27,6 +68,7 @@
       if (d && (!p || (d.sermons || 0) > (p.sermons || 0))) p = d;
     } catch (e) {}
     p = p || empty(preacher);
+    p.term_fixes = applyUser(tidyFixes(p.term_fixes));
     // 직접 분석해 둔 기본 패턴(profiles/p-코드.json)이 있으면 합쳐 둔다. 기본 패턴이 고쳐지면(version) 다시 합친다.
     {
       try {
@@ -39,7 +81,7 @@
           p.guide = s.guide || []; p.vocab = s.vocab || [];
           delete p.refs;
           for (const f of FIELDS) p.patterns[f] = [...(p.patterns[f] || []), ...((s.patterns || {})[f] || [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 12);
-          p.term_fixes = { ...(s.term_fixes || {}), ...(p.term_fixes || {}) };
+          p.term_fixes = applyUser(tidyFixes({ ...(s.term_fixes || {}), ...(p.term_fixes || {}) }));
           p.seedFrom = (s.history || []).map((h) => h.title).join(', '); // 기본 패턴의 출처 (편수에는 넣지 않음)
         }
       } catch (e) {}
@@ -80,8 +122,9 @@
       const w = String(t.wrong || '').trim(), r = String(t.right || '').trim();
       if (w && r && w !== r) p.term_fixes[w] = r;
     }
+    p.term_fixes = applyUser(tidyFixes(p.term_fixes));
     const keys = Object.keys(p.term_fixes);
-    if (keys.length > 80) keys.slice(0, keys.length - 80).forEach((k) => delete p.term_fixes[k]);
+    if (keys.length > 120) keys.slice(0, keys.length - 120).forEach((k) => delete p.term_fixes[k]);
     const h = { id: sessionId, date: meta.date, title: meta.title || notes?.title_guess || '', points: (notes?.points || []).length };
     p.history = [h, ...(p.history || []).filter((x) => x.id !== sessionId)].slice(0, 50);
     p.sermons = p.history.length;
@@ -104,11 +147,10 @@
       const v = (p.patterns?.[f] || []).map(dropNoise).filter(Boolean); // 예전에 쌓인 '주의 환기' 패턴도 프롬프트에는 넣지 않는다
       if (v?.length) lines.push(`- ${LABELS[f]}: ${v.slice(0, f === 'point_markers' || f === 'transitions' ? 8 : 3).join(' / ')}`);
     }
-    const tf = Object.entries(p.term_fixes || {});
-    if (tf.length) lines.push(`- 자주 잘못 받아쓰는 말: ${tf.slice(-30).map(([w, r]) => `${w}→${r}`).join(', ')}`);
+    if (termsText(p)) lines.push(`- 자주 잘못 받아쓰는 말: ${termsText(p)}`);
     return lines.join('\n');
   }
-  const termsText = (p) => Object.entries(p?.term_fixes || {}).slice(-30).map(([w, r]) => `${w}→${r}`).join(', ');
+  const termsText = (p) => Object.entries(applyUser(tidyFixes(p?.term_fixes))).slice(-60).map(([w, r]) => `${w}→${r}`).join(', ');
 
   function toHtml(p, esc) {
     if (!p || (!p.sermons && !p.guide?.length && !p.patterns?.structure?.length)) return '<p class="hint">아직 학습한 설교가 없어요. 정리를 한 번 하면 여기에 쌓여요.</p>';
@@ -129,10 +171,34 @@
   // 정리 전에 받아쓰기 잡음을 걷어낸다
   // - 줄 앞의 시간 표시(05:00, 0:00), 'church 138-163 11:21:40~…', '유튜브: (17:30)', 홀로 남은 괄호
   // - 여러 녹음을 겹쳐 붙이거나 받아쓰기가 같은 말을 되풀이해 생긴 중복 문장 (가까운 곳에서 다시 나온 긴 문장만)
+  // 받아쓰기 모델이 지시문을 영어로 되읊어 한국어 문장 앞에 붙이는 일(2026-11-29: 'Conclusion: The final output must be exactly the Korean transcript …정말 종교 심지 말고')
+  const ENGLISH_META = /(^|(?<=[.!?]\s?))\s*(?:[A-Za-z][A-Za-z0-9'’,;()\- ]*[A-Za-z0-9)][.:!]\s*){1,3}(?=[가-힣])/g;
+  const dropEnglish = (m) => ((m.match(/[A-Za-z]{2,}/g) || []).length >= 4 ? '' : m); // 영어 낱말 4개 이상일 때만(이름·약어는 지킴)
+  // 받아쓰기 모델이 지시문을 어떻게 적용할지 '소리 내어 고민한' 글을 답에 섞는 일(2026-11-29 2부: 'Wait! … (찬양)?', '다시 규칙 확인:',
+  // 지시문 되풀이, '00:07: …' 시간 붙은 초안, '[Lyrics:' 등). 그런 줄·문장을 걷어 낸다.
+  const META_KO = /(한 줄로만 표시|찬양·연주는|통역 부분(만)? 건너뛰|규칙 확인|규칙에서|규칙입니다|규칙:|지침[:에]|지침이|규정에 따라|처리해야 (할지|하는지)|처리하는 것이|축약해야|받아쓰기 규칙|고유명사, 표준어|예배 녹음 한국어 받아쓰기|이 오디오는 한국 교회|들리는 말을 한국어로 처음부터|요약하거나 줄이지 마세요|직전 구간의 끝부분|자주 잘못 받아쓴 말|구간(은|이므로)[^.]{0,30}(찬양|음악|연주)|인도자가 멘트|추임새|찬양 섹션|찬양 가사\s*:|"\s*vs\.?\s*")/;
+  const META_EN = /^\s*[-*]?\s*(wait|rules?|let'?s|then|follow|notice|so,|yes[!,]|ok(ay)?[,!]|should|if (it|you|the|a)|are these|some prompts|when (praise|singing)|in (standard|this)|usually|check|actually|hmm|now,?|here|like|the (congregation|pastor|speaker|lyrics|whole)|pastor|congregation|sung|he is|she is|or just|writing|transcrib\w*)\b/i;
+  const englishHeavy = (t) => { const en = (t.match(/[A-Za-z]{2,}/g) || []).length; const ko = (t.match(/[가-힣]/g) || []).length; return en >= 3 && en * 2 > ko; };
+  const isMeta = (t) => META_KO.test(t) || META_EN.test(t) || englishHeavy(t);
+  const deliberating = (text) => String(text || '').split(/\n+/).filter((l) => isMeta(l)).length >= 3;
+  function scrubMeta(text) {
+    const delib = deliberating(text);
+    return String(text || '').split('\n').map((l) => {
+      l = l.replace(/^\s*\[?\s*(lyrics|가사)\s*:?\s*/i, '').replace(/^\s*\]\s*$/, '')
+        .replace(/^\s*\d{1,2}:\d{2}(\s*[~\-]\s*\d{1,2}:\d{2})?\s*:?\s*(?=\S)/, '') // '00:07: …', '02:08~05:15 …'
+        .replace(/^\s*\((찬양|기도|광고)\)\s*(?=[가-힣])/, ''); // '(찬양)갈등은 …'처럼 표시 뒤에 붙은 말
+      if (/^\s*(\.{3}|…)\s*$/.test(l)) return '';
+      if (delib && /^\s*~/.test(l)) return '';
+      if (delib && /^\s*["“'][^"”']*["”']?\s*[.,]?\s*$/.test(l)) return ''; // 고민하며 따옴표로 옮겨 적은 초안 조각
+      if (!isMeta(l)) return l;
+      // 줄 전체를 버리지 않고, 지시문·고민이 든 문장만 뺀다(뒤에 붙은 실제 말은 지킨다)
+      return l.split(/(?<=[.!?])\s+/).filter((sen) => !isMeta(sen)).join(' ');
+    }).join('\n');
+  }
   function clean(text) {
     const norm = (s) => s.replace(/[\s.,!?'"“”‘’·…~()\-\/:]+/g, '');
     let removed = 0;
-    const lines = String(text || '').split(/\n/).map((line) => {
+    const lines = scrubMeta(text).split(/\n/).map((line) => {
       const before = line;
       line = line
         .replace(/^\s*church\s+[\d\-]+\s+[\d:]+\s*~\s*[\d:]+\s*/i, '')
@@ -140,6 +206,7 @@
         .replace(/^\s*[{}\[\]]+\s*/, '')
         .replace(/^\s*\(?\d{1,2}:\d{2}(:\d{2})?\)?\s*/, '')
         .replace(/^\s*(thought|thinking)\s*$/i, '') // 모델이 흘린 생각 표시
+        .replace(ENGLISH_META, dropEnglish) // 한국어 앞에 붙어 나온 영어 지시문 되읊기
         .replace(/(^|[\s가-힣.,?!])0\d:[0-5]\d(?=[\s가-힣"“'])/g, '$1 '); // 문장 사이에 끼어든 구간 시간(02:42)
       if (line !== before) removed++;
       return line;
@@ -226,5 +293,5 @@
 
   // 정리할 때 반드시 살릴 설교자 핵심 어휘를 넘긴다
   const vocabOf = (p) => (p?.vocab || []).map((v) => String(v).split(/[(]/)[0].trim());
-  window.Learn = { coreCands, numbered, repeated, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
+  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
 })();
