@@ -606,10 +606,37 @@
     toast('새 예배를 시작할 수 있어요. 이전 내용은 지난 기록에 보관했어요.');
   });
 
+  // 예전 버그로 날짜·예배 이름이 바뀐 기록 찾기: 정리본(final)에 적힌 날짜·예배 이름과 기록의 것이 다르면 되돌릴 후보
+  function metaFix(h) {
+    const f = h.final, m = h.meta || {};
+    if (!f || !f.date || !f.service_type) return null;
+    if (f.date === m.date && f.service_type === m.service_type) return null;
+    return { date: f.date, service_type: f.service_type };
+  }
+  function restoreMeta(ids) {
+    const list = loadHistory();
+    if (!store.get('mn_history_backup', null)) store.set('mn_history_backup', list); // 되돌리기 전 상태를 한 번 남겨 둔다
+    let n = 0, onDrive = 0;
+    list.forEach((h) => {
+      const fix = ids.includes(h.id) && metaFix(h);
+      if (!fix) return;
+      h.meta = { ...(h.meta || {}), ...fix };
+      n++; if (h.saved) onDrive++;
+      if (h.id === S.id) { S.meta = { ...(S.meta || {}), ...fix }; fillMeta(); pdfCache = null; persist(); renderFinal(); }
+    });
+    saveHistory(list);
+    renderHistory();
+    if (n) toast(`${n}개 기록의 날짜·예배 이름을 되돌렸어요.${onDrive ? ' 드라이브에 저장된 기록은 불러와서 \'드라이브에 저장\'을 한 번 더 누르면 드라이브 파일 이름·폴더도 고쳐져요.' : ''}`, onDrive ? 6000 : 2600);
+  }
+
   function renderHistory() {
     const list = loadHistory();
     $('histEmpty').hidden = list.length > 0;
+    const fixable = list.filter(metaFix);
+    $('histFix').hidden = fixable.length < 2;
+    $('histFix').querySelector('b').textContent = fixable.length;
     $('histList').innerHTML = list.map((h) => {
+      const fix = metaFix(h);
       const st = h.saved ? '드라이브 저장됨' : h.final ? '정리됨' : '받아쓰기만';
       const title = h.final?.title || h.meta?.title || '(제목 없음)';
       const chars = (h.segments || []).reduce((n, s) => n + (s.text || '').length, 0);
@@ -617,13 +644,16 @@
         <div class="hm"><b>${esc(h.meta?.date || '')}</b> · ${esc(h.meta?.service_type || '')}${h.id === S.id ? ' · 지금 열린 기록' : ''}</div>
         <div class="ht">${esc(title)}</div>
         <div class="hm">${esc(h.final?.scripture_main || h.meta?.scripture || '')} · ${st} · 받아쓰기 ${chars.toLocaleString()}자</div>
+        ${fix ? `<div class="hfix">정리본에는 <b>${esc(fix.date)} · ${esc(fix.service_type)}</b>(으)로 되어 있어요. <button class="btn" data-fix="${h.id}">이걸로 되돌리기</button></div>` : ''}
         <div class="row"><button class="btn primary" data-open="${h.id}">불러오기</button><button class="btn" data-del="${h.id}">삭제</button></div>
       </li>`;
     }).join('');
   }
+  $('btnFixAll').addEventListener('click', () => restoreMeta(loadHistory().filter(metaFix).map((h) => h.id)));
   $('btnHistory').addEventListener('click', () => { if (rec) { toast('녹음을 먼저 끝내주세요.'); return; } archive(); renderHistory(); $('history').showModal(); });
   $('histList').addEventListener('click', async (e) => {
-    const openId = e.target.dataset?.open, delId = e.target.dataset?.del;
+    const openId = e.target.dataset?.open, delId = e.target.dataset?.del, fixId = e.target.dataset?.fix;
+    if (fixId) { restoreMeta([fixId]); return; }
     if (delId) {
       if (!confirm('이 기록을 휴대폰에서 지울까요? (드라이브에 저장한 PDF는 그대로예요)')) return;
       saveHistory(loadHistory().filter((h) => h.id !== delId));
@@ -637,7 +667,9 @@
     S = { ...emptySession(), ...JSON.parse(JSON.stringify(h)), live: null };
     wavs.clear(); pdfCache = null; fileJob = null; liveLen = 0;
     segCounter = S.segments.reduce((m, s) => Math.max(m, s.i + 1), 0);
-    $('sermonTitle').value = S.meta.title || ''; $('sermonText').value = S.meta.scripture || '';
+    // persist()는 화면 칸의 값을 기록에 쓰므로, 먼저 불러온 기록의 날짜·예배 이름·설교자를 화면에 채운다.
+    // (예전에는 제목·본문만 채워서, 불러온 기록이 직전 기록의 날짜·예배 이름으로 덮어써졌다)
+    fillMeta();
     persist();
     $('history').close();
     await renderAll();

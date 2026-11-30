@@ -249,3 +249,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .meter i { display: block; height: 100%; width: var(--lv, 0%); background: var(--accent); transition: width .08s linear; }
 .meter.quiet i { background: #c0392b; width: 4%; }
 .seg.skipped { opacity: .55; padding-top: 4px; padding-bottom: 4px; }
+.hfix { font-size: 12px; background: #fff7e0; border: 1px solid #f0d78a; border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+.hfix .btn { margin-left: 4px; padding: 4px 10px; font-size: 12px; }
+@media (prefers-color-scheme: dark) { .hfix { background: #3a3220; border-color: #6b5a2a; } }
