@@ -266,6 +266,7 @@
   function cleanStt(text) {
     let t = String(text || '').trim();
     if (!t) return '';
+    if (window.Learn?.scrubMeta) t = window.Learn.scrubMeta(t).trim(); // 지시문을 두고 고민한 글·초안 걷어 내기
     const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
     const label = (l) => /^[(（\[]\s*(기도|찬양|광고|연주|음악|무음|없음|침묵|잡음|소음|말소리 없음|빈 문자열|중국어|외국어|통역)[^)）\]]{0,12}[)）\]]\.?$/.test(l);
     const meta = /(빈 문자열|백색 ?소음|아무것도 출력하지|반환합니다|출력하지 않|(말소리|한국어)[가는이나]? ?(없|들리지 않))/;
@@ -329,7 +330,13 @@
             : await Gemini.transcribe(cfg, wav, prevTail);
         let raw = seg.text;
         seg.text = cleanStt(raw);
-        // 실시간 녹음 구간이 비어 돌아오면 짧은 지시로 한 번 더 묻는다
+        // 실시간 녹음 구간이 비어 돌아오거나, 답에 지시문을 두고 고민한 글이 섞였으면(2026-11-29 2부) 짧은 지시로 한 번 더 묻는다
+        const blobOf = wav instanceof Blob ? wav : wav.blob;
+        if (blobOf && !wav.remote && !seg.retried && Learn.deliberating(raw)) {
+          seg.retried = true;
+          await rateGate();
+          try { const again = cleanStt(await Gemini.transcribePlain(cfg, blobOf, wav.mime || blobOf.type, wav.sec)); if (again) seg.text = again; } catch (e) {}
+        }
         if (!seg.text && wav instanceof Blob && !wav.remote && !seg.retried) {
           seg.retried = true;
           await rateGate();

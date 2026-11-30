@@ -151,10 +151,31 @@
   // 받아쓰기 모델이 지시문을 영어로 되읊어 한국어 문장 앞에 붙이는 일(2026-11-29: 'Conclusion: The final output must be exactly the Korean transcript …정말 종교 심지 말고')
   const ENGLISH_META = /(^|(?<=[.!?]\s?))\s*(?:[A-Za-z][A-Za-z0-9'’,;()\- ]*[A-Za-z0-9)][.:!]\s*){1,3}(?=[가-힣])/g;
   const dropEnglish = (m) => ((m.match(/[A-Za-z]{2,}/g) || []).length >= 4 ? '' : m); // 영어 낱말 4개 이상일 때만(이름·약어는 지킴)
+  // 받아쓰기 모델이 지시문을 어떻게 적용할지 '소리 내어 고민한' 글을 답에 섞는 일(2026-11-29 2부: 'Wait! … (찬양)?', '다시 규칙 확인:',
+  // 지시문 되풀이, '00:07: …' 시간 붙은 초안, '[Lyrics:' 등). 그런 줄·문장을 걷어 낸다.
+  const META_KO = /(한 줄로만 표시|찬양·연주는|통역 부분(만)? 건너뛰|규칙 확인|규칙에서|규칙입니다|규칙:|지침[:에]|지침이|규정에 따라|처리해야 (할지|하는지)|처리하는 것이|축약해야|받아쓰기 규칙|고유명사, 표준어|예배 녹음 한국어 받아쓰기|이 오디오는 한국 교회|들리는 말을 한국어로 처음부터|요약하거나 줄이지 마세요|직전 구간의 끝부분|자주 잘못 받아쓴 말|구간(은|이므로)[^.]{0,30}(찬양|음악|연주)|인도자가 멘트|추임새|찬양 섹션|찬양 가사\s*:|"\s*vs\.?\s*")/;
+  const META_EN = /^\s*[-*]?\s*(wait|rules?|let'?s|then|follow|notice|so,|yes[!,]|ok(ay)?[,!]|should|if (it|you|the|a)|are these|some prompts|when (praise|singing)|in (standard|this)|usually|check|actually|hmm|now,?|here|like|the (congregation|pastor|speaker|lyrics|whole)|pastor|congregation|sung|he is|she is|or just|writing|transcrib\w*)\b/i;
+  const englishHeavy = (t) => { const en = (t.match(/[A-Za-z]{2,}/g) || []).length; const ko = (t.match(/[가-힣]/g) || []).length; return en >= 3 && en * 2 > ko; };
+  const isMeta = (t) => META_KO.test(t) || META_EN.test(t) || englishHeavy(t);
+  const deliberating = (text) => String(text || '').split(/\n+/).filter((l) => isMeta(l)).length >= 3;
+  function scrubMeta(text) {
+    const delib = deliberating(text);
+    return String(text || '').split('\n').map((l) => {
+      l = l.replace(/^\s*\[?\s*(lyrics|가사)\s*:?\s*/i, '').replace(/^\s*\]\s*$/, '')
+        .replace(/^\s*\d{1,2}:\d{2}(\s*[~\-]\s*\d{1,2}:\d{2})?\s*:?\s*(?=\S)/, '') // '00:07: …', '02:08~05:15 …'
+        .replace(/^\s*\((찬양|기도|광고)\)\s*(?=[가-힣])/, ''); // '(찬양)갈등은 …'처럼 표시 뒤에 붙은 말
+      if (/^\s*(\.{3}|…)\s*$/.test(l)) return '';
+      if (delib && /^\s*~/.test(l)) return '';
+      if (delib && /^\s*["“'][^"”']*["”']?\s*[.,]?\s*$/.test(l)) return ''; // 고민하며 따옴표로 옮겨 적은 초안 조각
+      if (!isMeta(l)) return l;
+      // 줄 전체를 버리지 않고, 지시문·고민이 든 문장만 뺀다(뒤에 붙은 실제 말은 지킨다)
+      return l.split(/(?<=[.!?])\s+/).filter((sen) => !isMeta(sen)).join(' ');
+    }).join('\n');
+  }
   function clean(text) {
     const norm = (s) => s.replace(/[\s.,!?'"“”‘’·…~()\-\/:]+/g, '');
     let removed = 0;
-    const lines = String(text || '').split(/\n/).map((line) => {
+    const lines = scrubMeta(text).split(/\n/).map((line) => {
       const before = line;
       line = line
         .replace(/^\s*church\s+[\d\-]+\s+[\d:]+\s*~\s*[\d:]+\s*/i, '')
@@ -249,5 +270,5 @@
 
   // 정리할 때 반드시 살릴 설교자 핵심 어휘를 넘긴다
   const vocabOf = (p) => (p?.vocab || []).map((v) => String(v).split(/[(]/)[0].trim());
-  window.Learn = { tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
+  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
 })();
