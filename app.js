@@ -608,7 +608,10 @@
 
   $('btnNew').addEventListener('click', () => {
     if (rec) { toast('녹음을 먼저 끝내주세요.'); return; }
-    if (hasContent(S) && !S.final && !confirm('아직 정리 전이에요. 지금 내용은 지난 기록에 보관하고 새로 시작할까요?')) return;
+    if (finalBusy) { toast('정리가 끝난 뒤에 눌러 주세요. 멈추려면 ■ 중단을 누르세요.'); return; }
+    // 버튼은 늘 보이게 둔다 (내용이 있을 때만 보이게 했더니 컴퓨터 브라우저처럼 빈 화면에서는 '없어졌다'고 느껴졌다)
+    if (!hasContent(S) && !S.segments.length) { startFresh(); toast('새 예배를 시작할 수 있어요.'); return; }
+    if (S.segments.length && !S.final && !confirm('아직 정리 전이에요. 지금 내용은 지난 기록에 보관하고 새로 시작할까요?')) return;
     startFresh();
     toast('새 예배를 시작할 수 있어요. 이전 내용은 지난 기록에 보관했어요.');
   });
@@ -1357,7 +1360,6 @@
     $('trEditWrap').hidden = !hasText;
     if (hasText) $('trEdit').value = transcriptText();
     $('recLabel').textContent = S.segments.length ? '이어서 녹음' : '녹음 시작';
-    $('btnNew').hidden = !hasContent(S);
     await renderFinal();
   }
 
