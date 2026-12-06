@@ -24,7 +24,13 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
   let lastWav = null; // Gemini에 보낸 마지막 구간 소리 (들어보기용)
-  let cfg = { ...DEFAULT_CFG, ...store.get('mn_cfg', {}) };
+  let cfg = fixModels({ ...DEFAULT_CFG, ...store.get('mn_cfg', {}) });
+  // 저장된 모델 이름을 API 형식으로 ('Gemini-4-Neon' → 'gemini-4-neon')
+  function fixModels(c) {
+    const n = (m) => (window.Gemini?.normModel ? window.Gemini.normModel(m) : String(m || '').trim());
+    return { ...c, sttModel: n(c.sttModel) || DEFAULT_CFG.sttModel, anaModel: n(c.anaModel) || DEFAULT_CFG.anaModel, docModel: n(c.docModel) };
+  }
+  window.addEventListener('mn-model-fallback', (e) => toast(`'${e.detail.from}' 모델을 쓸 수 없어 ${e.detail.to}로 정리했어요. 설정의 모델 이름을 확인해 주세요.`, 6000));
 
   // ---------- 세션 상태 ----------
   const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -1325,7 +1331,7 @@
   });
   $('settings').addEventListener('close', stopMicTest);
   function readCfg() {
-    return {
+    return fixModels({
       key: $('cfgKey').value.trim(),
       sttModel: $('cfgSttModel').value.trim() || DEFAULT_CFG.sttModel,
       anaModel: $('cfgAnaModel').value.trim() || DEFAULT_CFG.anaModel,
@@ -1335,7 +1341,7 @@
       rpm: Math.min(60, Math.max(1, Number($('cfgRpm').value) || 8)),
       micId: $('cfgMic').value,
       micLabel: $('cfgMic').selectedOptions[0]?.textContent || '',
-    };
+    });
   }
   $('btnSettings').addEventListener('click', openSettings);
   $('btnSaveCfg').addEventListener('click', () => {
