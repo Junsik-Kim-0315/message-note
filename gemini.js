@@ -73,16 +73,72 @@
   // 모델 이름이 틀렸거나 없는 모델이라 거절된 경우(키·한도 문제와 구분)
   const badModelErr = (status, msg) => (status === 400 && /model name|model.*format|invalid.*model/i.test(msg)) || (status === 404 && /model|not found/i.test(msg));
 
+  // ---------- 사용 한도(429) ----------
+  // 429는 결제·예산 알림과 다른 '짧은 시간 한도'다. Gemini는 프로젝트마다 분당 요청 수(RPM)·분당 입력 토큰(TPM)·하루 요청 수(RPD)와
+  // 10분 동안 쓸 수 있는 금액을 따로 세고, 하나라도 넘으면 429로 거절한다(미리보기·최신 모델일수록 낮음). 그래서 알림 없이 막힌다.
+  // 오류 글에서 어느 한도인지 읽어 화면에 정확히 보여 준다.
+  function rateKind(msg) {
+    const m = String(msg || '');
+    if (/per[\s_-]*day|PerDay|daily|RPD/i.test(m)) return 'day';
+    if (/spend/i.test(m)) return 'spend'; // 기본 429 글에는 'plan and billing details'가 늘 붙어 있어 billing으로는 못 가른다
+    if (/token/i.test(m)) return 'tokens';
+    return 'minute';
+  }
+  const RATE_TEXT = { day: '하루 사용 한도', spend: '10분 사용 금액 한도', tokens: '분당 토큰 한도', minute: '분당 요청 한도' };
+  function rateErr(msg) {
+    markRate();
+    const kind = rateKind(msg);
+    const tail = kind === 'day' ? '오늘 쓸 수 있는 만큼 다 썼어요. 한국 시간 오후 5시(미국 태평양 자정)에 다시 채워져요.'
+      : '결제 한도가 아니라 짧은 시간 동안 보낼 수 있는 양을 넘은 거예요. 1~2분 뒤 다시 하면 돼요.';
+    const e = new Error(`Gemini ${RATE_TEXT[kind]} 초과(429): ${tail}`);
+    e.rateKind = kind;
+    return e;
+  }
+  // 최근에 한도에 걸렸는지(15분 안): 걸렸으면 정리본 후보를 동시에 보내지 않고 차례로 만든다
+  const RATE_KEY = 'mn_ratehit';
+  const markRate = () => { try { localStorage.setItem(RATE_KEY, String(Date.now())); } catch (e) {} };
+  const recentRate = () => { try { return Date.now() - Number(localStorage.getItem(RATE_KEY) || 0) < 15 * 60000; } catch (e) { return false; } };
+  const emit = (name, detail) => { try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch (_) {} };
+  // 기다리는 동안에도 '중단'을 누르면 바로 멈춘다
+  async function waitStoppable(ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { if (stopped) throw cancelErr(); await new Promise((r) => setTimeout(r, Math.min(1000, end - Date.now()))); }
+  }
+  const RATE_WAITS = [20000, 45000, 75000]; // 알려준 대기 시간이 없을 때 점점 길게
+  // 429면 기다렸다 다시(최대 3번). 받아쓰기(stt)는 앱이 구간마다 따로 기다렸다 다시 하고, 실시간 정리(live)는 몇 분 뒤 어차피 다시 돌므로 바로 넘긴다.
+  async function callRetry(cfg, model, parts, opts) {
+    for (let k = 0; ; k++) {
+      try { return await callOnce(cfg, model, parts, opts); } catch (e) {
+        if (e.status !== 429 || isCancel(e) || opts.label === 'stt' || opts.label === 'live' || e.rateKind === 'day' || k >= RATE_WAITS.length) throw e;
+        // 후보 2개가 똑같이 기다렸다 동시에 다시 보내지 않게 조금씩 어긋나게
+        const wait = Math.min(120000, Math.max(e.retryAfter || 0, RATE_WAITS[k]) + Math.round(Math.random() * 5000));
+        Debug.log('rate-wait', { label: opts.label || '', model, kind: e.rateKind, retry: k + 1, waitMs: wait, retryAfter: e.retryAfter || null });
+        emit('mn-rate-wait', { model, kind: e.rateKind, text: RATE_TEXT[e.rateKind], sec: Math.round(wait / 1000), retry: k + 1, max: RATE_WAITS.length });
+        await waitStoppable(wait);
+      }
+    }
+  }
+
   async function call(cfg, model, parts, opts = {}) {
     model = normModel(model) || DEFAULT_MODEL;
+    // 한도에 걸려도 정리가 멈추지 않게 대신 쓸 모델: 정리·분석 모델(그것도 같으면 기본 모델)
+    const ana = normModel(cfg.anaModel) || DEFAULT_MODEL;
+    const backup = model !== ana && !isTranscribeModel(ana) ? ana : model !== DEFAULT_MODEL ? DEFAULT_MODEL : '';
     try {
-      return await callOnce(cfg, model, parts, opts);
+      return await callRetry(cfg, model, parts, opts);
     } catch (e) {
+      if (isCancel(e)) throw e;
       // 고른 모델을 못 쓰면 정리 전체가 실패하지 않게 기본 모델로 한 번 더 (화면에 알림)
-      if (e.badModel && model !== DEFAULT_MODEL && !isCancel(e)) {
+      if (e.badModel && model !== DEFAULT_MODEL) {
         Debug.log('model-fallback', { label: opts.label || '', from: model, to: DEFAULT_MODEL, message: cap(e.message, 300) });
-        try { window.dispatchEvent(new CustomEvent('mn-model-fallback', { detail: { from: model, to: DEFAULT_MODEL } })); } catch (_) {}
-        return callOnce(cfg, DEFAULT_MODEL, parts, opts);
+        emit('mn-model-fallback', { from: model, to: DEFAULT_MODEL });
+        return callRetry(cfg, DEFAULT_MODEL, parts, opts);
+      }
+      // 기다려도 계속 한도에 막히면(또는 하루 한도) 대신 쓸 모델로 이어서 정리한다
+      if (e.status === 429 && backup && opts.label !== 'stt') {
+        Debug.log('model-fallback', { label: opts.label || '', from: model, to: backup, reason: 'rate', kind: e.rateKind });
+        emit('mn-model-fallback', { from: model, to: backup, reason: 'rate', text: RATE_TEXT[e.rateKind] });
+        return callRetry(cfg, backup, parts, opts);
       }
       throw e;
     }
@@ -113,7 +169,7 @@
           Debug.log('gemini-error', { label, model, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
           // 이 모델이 생각 예산 설정을 받지 않으면 빼고 다시
           if (withThinking && thinking != null && res.status === 400 && /thinking/i.test(msg)) return send(false);
-          const err = new Error(res.status === 429 ? 'Gemini 사용 한도 초과(429): 잠시 뒤 자동으로 다시 해요' : `Gemini 오류 ${res.status}: ${msg}`.trim());
+          const err = res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
           err.status = res.status;
           if (badModelErr(res.status, msg)) err.badModel = true;
           // 429일 때 Gemini가 알려주는 대기 시간 (예: "37s")
@@ -303,7 +359,7 @@
       if (!res.ok) {
         const msg = data.error?.message || '';
         Debug.log('gemini-error', { label: 'stt-transcribe', model: cfg.sttModel, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
-        const err = new Error(res.status === 429 ? 'Gemini 사용 한도 초과(429): 잠시 뒤 자동으로 다시 해요' : `Gemini 오류 ${res.status}: ${msg}`.trim());
+        const err = res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
         err.status = res.status;
         const ri = (data.error?.details || []).find((d) => d.retryDelay);
         if (ri) err.retryAfter = parseFloat(ri.retryDelay) * 1000;
@@ -843,8 +899,19 @@ ${transcript}`;
   const DRAFTS = 2; // 정리본 첫 작성 후보 수
   const FIXES = 2; // 보완 라운드마다 후보 수
   const MAX_FIX = 2; // 보완 라운드 최대 횟수(필수 항목이 빠졌을 때만)
-  async function bestOf(n, make, judge, tag) {
-    const res = await Promise.allSettled(Array.from({ length: n }, (_, i) => make(i)));
+  async function bestOf(n, make, judge, tag, { sequential = false } = {}) {
+    let res;
+    if (sequential) {
+      // 한도에 걸리기 쉬울 때는 차례로: 하나라도 나오면 다음 후보가 한도에 막혀도 그것으로 진행
+      res = [];
+      for (let i = 0; i < n; i++) {
+        try { res.push({ status: 'fulfilled', value: await make(i) }); } catch (e) {
+          if (isCancel(e)) throw e;
+          res.push({ status: 'rejected', reason: e });
+          if (e.status === 429 && res.some((r) => r.status === 'fulfilled')) break;
+        }
+      }
+    } else res = await Promise.allSettled(Array.from({ length: n }, (_, i) => make(i)));
     const ok = res.filter((r) => r.status === 'fulfilled' && r.value && Array.isArray(r.value.body) && r.value.body.length).map((r) => r.value);
     if (!ok.length) { const bad = res.find((r) => r.status === 'rejected'); throw bad ? bad.reason : new Error('정리본을 만들지 못했어요. 다시 시도해 주세요.'); }
     const scored = ok.map((d) => { const ck = judge(d); return { d, ck, sc: score(ck), len: lenOf(ck) }; })
@@ -921,7 +988,10 @@ ${transcript}`;
     // 실제 반복 횟수를 세어 중요도 판단에 쓰게 한다
     const countOf = (k) => flat.split(String(k).replace(/\s+/g, '').split(/[·(]/)[0]).length - 1;
     const counted = mustKeys.map((k) => `${k}(${countOf(k)}회)`);
-    onStep?.(2);
+    // 따로 고른 최종 정리 모델(예: 4 Neon)은 분당 한도가 낮아 후보 2개를 동시에 보내면 429로 막혔다(12/6 1부).
+    // 그런 모델을 쓰거나 최근 15분 안에 한도에 걸렸으면 후보를 차례로 만든다(시간은 더 걸리지만 막히지 않음).
+    const seqDrafts = docModel(cfg) !== (normModel(cfg.anaModel) || DEFAULT_MODEL) || recentRate();
+    onStep?.(2, { sequential: seqDrafts });
     const prompt = `당신은 한국 교회 설교를 깊이 있게 정리하는 편집자입니다. 아래는 한 편의 설교를 처음부터 끝까지 노트한 자료입니다. 이것을 A4 한 장짜리 정리본으로 만드세요.
 ${infoLine(meta)}
 본문 말씀이 주어졌으면 그것을 주 본문으로 삼고(scripture_main에 '출애굽기 25:1-9'처럼 책 이름을 풀어 쓴 형태로), 그 본문의 내용과 문맥에 비추어 설교를 해석하세요.
@@ -975,7 +1045,7 @@ ${profileText}
 ${JSON.stringify(notes, null, 1)}`;
     // 정리본 후보를 여러 개 동시에 만들어 점검표 점수가 가장 높은 것으로 시작한다
     const first = await bestOf(DRAFTS, (i) => call(cfg, docModel(cfg), [{ text: prompt }], { json: true, temperature: 0.3 + i * 0.15, thinking: 'high', timeoutMs: 360000, label: `doc(2단계 한 장 정리 ${i + 1}/${DRAFTS})` }),
-      judge, 'doc');
+      judge, 'doc', { sequential: seqDrafts });
     // 점검표로 한꺼번에 검사하고, 필수 항목이 빠졌을 때만 보충한다(최대 2번, 나아지지 않으면 바로 멈춤). 이미 맞는 부분은 그대로 둔다.
     let out = first.d;
     onStep?.(3);
@@ -1003,7 +1073,7 @@ ${JSON.stringify(out, null, 1)}
 ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, sections: notes.sections, theme_notes: notes.theme_notes, contrast: notes.contrast, break_keys: notes.break_keys, spiritual_warfare: notes.spiritual_warfare, christ_side: notes.christ_side, text_keys: notes.text_keys, detail_keys: notes.detail_keys, points: notes.points }, null, 1)}`;
         // 보충도 후보 여러 개를 동시에 만들어 가장 나은 것만 본다
         const best = await bestOf(FIXES, (i) => call(cfg, cfg.anaModel, [{ text: fixPrompt }], { json: true, temperature: 0.2 + i * 0.2, thinking: 'medium', timeoutMs: 300000, label: `fix(점검표 보충 ${round + 1}-${i + 1})` }),
-          judge, `fix${round + 1}`);
+          judge, `fix${round + 1}`, { sequential: recentRate() });
         // 점수를 올리고, 이미 통과한 필수 항목을 하나도 잃지 않았을 때만 바꾼다(흔들림 방지)
         const lost = lostReq(check, best.ck).map((c) => c.key);
         const accept = best.sc > score(check) && !lost.length;
