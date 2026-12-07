@@ -64,7 +64,31 @@
   function resume() { stopped = false; }
   const isCancel = (e) => !!(e && e.cancelled);
 
-  async function call(cfg, model, parts, { json = false, temperature = 0.3, timeoutMs = 120000, thinking = null, label = '' } = {}) {
+  // 모델 이름 다듬기: 아이폰이 첫 글자를 대문자로 바꾸거나('Gemini-4-Neon') 'models/'·공백이 붙으면
+  // Gemini가 "unexpected model name format"(400)으로 거절한다 → 소문자·하이픈으로 맞춘다
+  const DEFAULT_MODEL = 'gemini-3.8-flash';
+  function normModel(m) {
+    return String(m || '').trim().replace(/^models\//i, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  }
+  // 모델 이름이 틀렸거나 없는 모델이라 거절된 경우(키·한도 문제와 구분)
+  const badModelErr = (status, msg) => (status === 400 && /model name|model.*format|invalid.*model/i.test(msg)) || (status === 404 && /model|not found/i.test(msg));
+
+  async function call(cfg, model, parts, opts = {}) {
+    model = normModel(model) || DEFAULT_MODEL;
+    try {
+      return await callOnce(cfg, model, parts, opts);
+    } catch (e) {
+      // 고른 모델을 못 쓰면 정리 전체가 실패하지 않게 기본 모델로 한 번 더 (화면에 알림)
+      if (e.badModel && model !== DEFAULT_MODEL && !isCancel(e)) {
+        Debug.log('model-fallback', { label: opts.label || '', from: model, to: DEFAULT_MODEL, message: cap(e.message, 300) });
+        try { window.dispatchEvent(new CustomEvent('mn-model-fallback', { detail: { from: model, to: DEFAULT_MODEL } })); } catch (_) {}
+        return callOnce(cfg, DEFAULT_MODEL, parts, opts);
+      }
+      throw e;
+    }
+  }
+
+  async function callOnce(cfg, model, parts, { json = false, temperature = 0.3, timeoutMs = 120000, thinking = null, label = '' } = {}) {
     if (!cfg.key) throw new Error('설정에서 Gemini API 키를 넣어주세요.');
     const send = async (withThinking) => {
       if (stopped) throw cancelErr();
@@ -91,6 +115,7 @@
           if (withThinking && thinking != null && res.status === 400 && /thinking/i.test(msg)) return send(false);
           const err = new Error(res.status === 429 ? 'Gemini 사용 한도 초과(429): 잠시 뒤 자동으로 다시 해요' : `Gemini 오류 ${res.status}: ${msg}`.trim());
           err.status = res.status;
+          if (badModelErr(res.status, msg)) err.badModel = true;
           // 429일 때 Gemini가 알려주는 대기 시간 (예: "37s")
           const ri = (data.error?.details || []).find((d) => d.retryDelay);
           if (ri) err.retryAfter = parseFloat(ri.retryDelay) * 1000;
@@ -228,7 +253,7 @@
   }
 
   // 최종 정리(설교 노트·정리본 후보)에 쓸 모델: 따로 고르지 않았으면 정리·분석 모델
-  const docModel = (cfg) => String(cfg.docModel || '').trim() || cfg.anaModel;
+  const docModel = (cfg) => normModel(cfg.docModel) || normModel(cfg.anaModel) || DEFAULT_MODEL;
 
   // ---------- 받아쓰기 전용 모델 (gemini-3.5-transcribe) ----------
   // generateContent가 아니라 Interactions API를 쓰고, 지시문 대신 언어·모드·맞춤 용어 목록을 받는다.
@@ -259,7 +284,7 @@
     const file = blob instanceof File ? blob : new File([blob], `seg.${/mpeg|mp3/.test(mime) ? 'mp3' : 'wav'}`, { type: mime });
     const ref = await uploadFile(cfg, file);
     const body = {
-      model: cfg.sttModel,
+      model: normModel(cfg.sttModel),
       input: [{ type: 'audio', uri: ref.uri, mime_type: ref.mime }],
       generation_config: { transcription_config: { language_codes: ['ko-KR'], mode: { type: 'verbatim' }, ...(sttVocab(cfg).length ? { custom_vocabulary: sttVocab(cfg) } : {}) } },
     };
@@ -1085,5 +1110,5 @@ ${JSON.stringify(src, null, 1)}`;
     return call(cfg, cfg.anaModel, [{ text: '“확인”이라고만 답하세요.' }], { temperature: 0, timeoutMs: 30000 });
   }
 
-  window.Gemini = { cancelAll, resume, isCancel, transcribe, transcribePlain, transcribeRange, uploadFile, liveSummary, finalDoc, paragraph, checkDoc, pickRef, refClauses, ping };
+  window.Gemini = { normModel, cancelAll, resume, isCancel, transcribe, transcribePlain, transcribeRange, uploadFile, liveSummary, finalDoc, paragraph, checkDoc, pickRef, refClauses, ping };
 })();
