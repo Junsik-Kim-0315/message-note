@@ -24,7 +24,29 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
   let lastWav = null; // Gemini에 보낸 마지막 구간 소리 (들어보기용)
-  let cfg = { ...DEFAULT_CFG, ...store.get('mn_cfg', {}) };
+  let cfg = fixModels({ ...DEFAULT_CFG, ...store.get('mn_cfg', {}) });
+  // 저장된 모델 이름을 API 형식으로 ('Gemini-4-Neon' → 'gemini-4-neon')
+  function fixModels(c) {
+    const n = (m) => (window.Gemini?.normModel ? window.Gemini.normModel(m) : String(m || '').trim());
+    return { ...c, sttModel: n(c.sttModel) || DEFAULT_CFG.sttModel, anaModel: n(c.anaModel) || DEFAULT_CFG.anaModel, docModel: n(c.docModel) };
+  }
+  window.addEventListener('mn-model-fallback', (e) => toast(e.detail.reason === 'rate'
+    ? `'${e.detail.from}'이 ${e.detail.text}에 계속 막혀 이 단계는 ${e.detail.to}로 이어서 정리해요.`
+    : `'${e.detail.from}' 모델을 쓸 수 없어 ${e.detail.to}로 정리했어요. 설정의 모델 이름을 확인해 주세요.`, 7000));
+  // 한도(429)에 걸려 기다리는 동안: 최종 정리 중이면 진행 표시에, 아니면 알림으로 남은 시간을 보여 준다
+  let stepNow = null; // 최종 정리의 지금 단계 {n, title, detail}
+  let rateTimer = null;
+  window.addEventListener('mn-rate-wait', (e) => {
+    const d = e.detail; const end = Date.now() + d.sec * 1000;
+    const line = () => `${d.text}에 걸려 ${Math.max(0, Math.ceil((end - Date.now()) / 1000))}초 기다렸다 자동으로 다시 해요 (${d.retry}/${d.max}번째, 결제 한도 아님)`;
+    clearInterval(rateTimer);
+    if (!finalBusy || !stepNow) { toast(line(), 6000); return; }
+    const show = () => {
+      if (!finalBusy || Date.now() >= end) { clearInterval(rateTimer); if (finalBusy && stepNow) flow(2, 'active', `최종 정리 ${stepNow.n}/3 · ${stepNow.title}`, stepNow.detail); return; }
+      flow(2, 'active', `최종 정리 ${stepNow.n}/3 · ${stepNow.title}`, line());
+    };
+    show(); rateTimer = setInterval(show, 1000);
+  });
 
   // ---------- 세션 상태 ----------
   const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -348,6 +370,7 @@
       } catch (e) {
         seg.err = e.message;
         if (stopFlag || Gemini.isCancel(e)) { seg.status = 'failed'; seg.err = '중단했어요'; return; }
+        if (e.capped) { seg.status = 'failed'; return; } // 월 지출 한도: 기다려도 안 풀림
         const limited = e.status === 429 || e.status === 503;
         if (!limited) other++;
         if (other >= 3 || attempt === 7) { seg.status = 'failed'; return; }
@@ -1101,6 +1124,7 @@
     showTab('result');
     // 최종 정리 3단계: 1 노트 분석 → 2 정리본 작성 → 3 점검·보완 (위 막대도 1/3, 2/3, 3/3로 채운다)
     const finalStep = (n, title, detail) => {
+      stepNow = { n, title, detail }; clearInterval(rateTimer);
       flow(2, 'active', `최종 정리 ${n}/3 · ${title}`, detail);
       const bar = $('progress'); bar.querySelector('.fill').style.width = `${Math.round((n / 3) * 100)}%`;
     };
@@ -1117,7 +1141,7 @@
       window.MN_REPEATED = Learn.repeated(cleaned.text.length > 50 ? cleaned.text : text, 10); // 직접 센 반복 상위어 [[말, 횟수]]
       window.MN_SIGNALS = Learn.signals(cleaned.text.length > 50 ? cleaned.text : text); // 설교자가 결론지은 문장(문맥 신호)
       const doc = await Gemini.finalDoc(cfg, meta, cleaned.text.length > 50 ? cleaned.text : text, (n, info) => {
-        if (n === 2) finalStep(2, '정리본 작성', '정리본 후보 2개를 함께 만들어 점검표로 가장 나은 것을 고르고 있어요');
+        if (n === 2) finalStep(2, '정리본 작성', info?.sequential ? '정리본 후보 2개를 차례로 만들어 점검표로 가장 나은 것을 고르고 있어요 (사용 한도에 걸리지 않게 하나씩)' : '정리본 후보 2개를 함께 만들어 점검표로 가장 나은 것을 고르고 있어요');
         if (n === 3) finalStep(3, '점검·보완', info?.round === 'shorten' ? '한 장에 맞게 줄이고 있어요' : info?.round ? `점검표에서 빠진 필수 항목 ${info.miss}개를 보완하고 있어요 (보완 ${info.round}회째, 최대 2회)` : '점검표로 빠진 곳이 없는지 확인하고 있어요');
       }, Learn.toText(profile));
       if (stopFlag) throw Object.assign(new Error('중단했어요'), { cancelled: true }); // 중단 뒤 남은 결과는 버린다
@@ -1325,7 +1349,7 @@
   });
   $('settings').addEventListener('close', stopMicTest);
   function readCfg() {
-    return {
+    return fixModels({
       key: $('cfgKey').value.trim(),
       sttModel: $('cfgSttModel').value.trim() || DEFAULT_CFG.sttModel,
       anaModel: $('cfgAnaModel').value.trim() || DEFAULT_CFG.anaModel,
@@ -1335,7 +1359,7 @@
       rpm: Math.min(60, Math.max(1, Number($('cfgRpm').value) || 8)),
       micId: $('cfgMic').value,
       micLabel: $('cfgMic').selectedOptions[0]?.textContent || '',
-    };
+    });
   }
   $('btnSettings').addEventListener('click', openSettings);
   $('btnSaveCfg').addEventListener('click', () => {

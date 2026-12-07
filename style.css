@@ -252,3 +252,10 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .hfix { font-size: 12px; background: #fff7e0; border: 1px solid #f0d78a; border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
 .hfix .btn { margin-left: 4px; padding: 4px 10px; font-size: 12px; }
 @media (prefers-color-scheme: dark) { .hfix { background: #3a3220; border-color: #6b5a2a; } }
+
+/* 설정 창 아래 버튼: 같은 너비로 한 줄씩, 저장은 맨 아래 (들쭉날쭉하던 배치 정리) */
+.cfg-tools { display: grid; gap: 6px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(0,0,0,.08); }
+.cfg-tools .btn { width: 100%; }
+.cfg-tools .hint { margin: 0 0 6px; }
+.cfg-tools .hint:empty { display: none; }
+.btn.cfg-save { width: 100%; margin-top: 14px; }
