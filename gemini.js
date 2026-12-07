@@ -9,7 +9,7 @@
 - [[t|...]] 핵심 용어(굵게+밑줄): 은혜, 언약, 회개 같은 신앙 핵심 용어가 처음 나올 때.
 - [[v|...]] 성경 구절 인용: 예) [[v|요한복음 3:16]] 또는 인용된 말씀 본문.
 표시는 겹치지 않게, 강조할 부분만 짧게 감싼다. 빨강은 마귀 쪽 문장·구절에만 칠하고, 여러 문장을 한꺼번에 감싸지 않는다. 같은 인용 안이라도 은혜·그리스도 쪽 문장(예: '이게 진짜 보여야 여러분이 은혜 속에서 사는 거예요')은 빨강 밖에 두고 필요하면 초록이나 노랑으로 칠한다. 한 문장 안에서 뉘앙스가 바뀌면 구절로 나눠 칠한다(예: '[[r|흑암 경제가 무너지고]] [[g|다음 세대를 살릴 미래 성전이 세워집니다]]').
-호칭: 정리본에서는 '주님' 대신 '그리스도'(또는 '예수 그리스도')라고 쓴다.
+호칭: 정리본에서 예수 그리스도를 가리키는 '주님'은 '그리스도'(또는 '예수 그리스도')라고 쓴다. 단, 설교자가 '주님'을 그리스도와 맞서는 말로 쓴 곳(예: '옛사람의 주님', '내 안의 욕망의 주님', 자기 자아·사탄을 '주님'이라 부르는 것, '주님 하지 말고 예수는 그리스도')은 절대 '그리스도'로 바꾸지 말고 '주님'을 작은따옴표로 감싸 그대로 쓴다(예: 옛사람의 '주님'을 깨뜨리고 그리스도를 모신다). 성경 인용·고백(예: '주는 그리스도시요')과 기도문은 원문 그대로 둔다.
 문체: '설교자는 ~라고 일갈한다/강조한다/말한다', '목사님은 ~라고 했다'처럼 설교자를 주어로 한 3인칭 전달 문장을 쓰지 않는다. 말씀 내용을 직접 서술한다(예: '설교자는 「하나님을 대적하는 죄가 뭐냐? 언약으로 영적 싸움 안 하는 거」라고 일갈한다' → '하나님을 대적하는 죄는 언약을 가지고도 언약으로 영적 싸움을 하지 않는 것이다').`;
 
   // thinking: 생각 단계 예산(0이면 끔). 받아쓰기는 생각이 필요 없고 느려지기만 해서 끈다.
@@ -597,9 +597,28 @@ ${transcript}`;
     return related(k).find((x) => x && text.includes(x)) || '';
   }
   // '주님' 대신 '그리스도'(사용자 기준). 조사를 맞춰 바꾼다. 설교자 원문인 stated_core는 그대로 둔다.
-  function lordToChrist(doc) {
+  // 단, 설교자가 '주님'을 그리스도와 맞서는 말(옛사람의 주님, 내 안의 욕망의 주님, '주님'이라는 말만 부르는 신앙)로 쓴
+  // 설교에서 기계적으로 바꾸면 '옛사람의 그리스도'처럼 뜻이 정반대가 된다(12/6 1부 진설병). 그래서
+  //  1) 받아쓰기에 그런 대조가 있으면 자동 바꾸기를 하지 않고 모델 판단(프롬프트 호칭 규칙)에 맡기고,
+  //  2) 그 밖의 설교에서도 따옴표 안, '옛·욕망·자아·내 안의…' 뒤, '주님이라는/이라고/이 아니라' 같은 곳은 건드리지 않는다.
+  const LORD_CONTRAST = /옛\s*사람의\s*주님|옛\s*주님|주님\s*하지\s*말|주님이\s*아니|(?:안|속)에\s*(?:들어\s*)?있는\s*(?:그\s*)?주님|내\s*안의\s*주님|욕망의\s*주님|주님이라는\s*(?:단어|말|이름)|(?:사탄|사단|자아|마귀)[을를]\s*주님이라/;
+  const lordContrast = (text) => LORD_CONTRAST.test(String(text || '').replace(/\s+/g, ' '));
+  const LORD_KEEP_BEFORE = /(?:['"‘’“”「『]|(?:옛|옛\s*사람|옛사람|욕망|욕심|자아|가짜|거짓|육신|세상|내\s*안|속|안)(?:의|에\s*있는|에\s*든)?\s*(?:그\s*)?)$/;
+  const LORD_KEEP_AFTER = /^(?:['"‘’“”」』]|\s*(?:이라는|라는|이라고|라고|이라\s*부르|이\s*아니|가\s*아니|하지\s*말))/;
+  const COPULA = /^(?:시|라|다|며|고|여|요|니|면|었|셨|지|므|자|든|나|어)/;
+  function lordToChrist(doc, transcript) {
+    if (transcript != null && lordContrast(transcript)) return 0;
     let n = 0;
-    const R = (s) => (typeof s !== 'string' ? s : s.replace(/주님(께서|께|은|이|을|의|과|도|만|으로|에게)?/g, (m, j = '') => { n++; return `그리스도${{ 은: '는', 이: '께서', 을: '를', 과: '와', 으로: '로', 에게: '께' }[j] ?? j}`; }));
+    const R = (s) => (typeof s !== 'string' ? s : s.replace(/주님(께서|께|은|이|을|의|과|도|만|으로|에게)?/g, (m, j, off, all) => {
+      j = j || '';
+      const before = all.slice(Math.max(0, off - 12), off);
+      const after = all.slice(off + 2);
+      if (LORD_KEEP_BEFORE.test(before) || LORD_KEEP_AFTER.test(after)) return m;
+      n++;
+      // '주님이시다·주님이라' 같은 서술격은 '그리스도이시다'로(예전에는 '그리스도께서시다'가 됐음)
+      if (j === '이' && COPULA.test(all.slice(off + m.length))) return '그리스도이';
+      return `그리스도${{ 은: '는', 이: '께서', 을: '를', 과: '와', 으로: '로', 에게: '께' }[j] ?? j}`;
+    }));
     const A = (a) => (Array.isArray(a) ? a.map(R) : R(a));
     doc.one_line = R(doc.one_line); doc.summary = A(doc.summary); doc.intro = A(doc.intro); doc.conclusion = A(doc.conclusion); doc.questions = A(doc.questions);
     (doc.body || []).forEach((b) => { b.heading = R(b.heading); b.paragraphs = A(b.paragraphs); });
@@ -862,7 +881,7 @@ ${transcript}`;
       stripNoise(d);
       if (scTidy && (!d.stated_core || overlap(scTidy, norm(d.stated_core)) < 0.6)) d.stated_core = scTidy;
       if (d.stated_core) d.stated_core = tidyCore(d.stated_core);
-      d._lord = (d._lord || 0) + lordToChrist(d);
+      d._lord = (d._lord || 0) + lordToChrist(d, transcript);
       d._autoRed = (d._autoRed || 0) + redAll(d);
       return d;
     };
@@ -1023,7 +1042,7 @@ ${vs.map((s, i) => `${i + 1}. ${s}`).join('\n')}` }], { json: true, temperature:
     }
     if (out.stated_core) out.stated_core = tidyCore(out.stated_core);
     // 보충·줄이기·말투 고치기로 새로 생긴 '주님'과 표시 밖 마귀 쪽 말을 한 번 더 마무리한다(채점 전에도 같은 처리를 했다)
-    out._lord = (out._lord || 0) + lordToChrist(out);
+    out._lord = (out._lord || 0) + lordToChrist(out, transcript);
     // 빨강 마무리: 표시 밖에 남은 마귀·사단·저주·참소·흑암·결박 등을 빨강으로 감싼다
     const red2 = redAll(out);
     out._autoRed = (out._autoRed || 0) + red2;
