@@ -910,7 +910,7 @@ ${transcript}`;
   const DRAFTS = 2; // 정리본 첫 작성 후보 수
   const FIXES = 2; // 보완 라운드마다 후보 수
   const MAX_FIX = 2; // 보완 라운드 최대 횟수(필수 항목이 빠졌을 때만)
-  async function bestOf(n, make, judge, tag, { sequential = false } = {}) {
+  async function bestOf(n, make, judge, tag, { sequential = false, prefer = null } = {}) {
     let res;
     if (sequential) {
       // 한도에 걸리기 쉬울 때는 차례로: 하나라도 나오면 다음 후보가 한도에 막혀도 그것으로 진행
@@ -927,7 +927,8 @@ ${transcript}`;
     if (!ok.length) { const bad = res.find((r) => r.status === 'rejected'); throw bad ? bad.reason : new Error('정리본을 만들지 못했어요. 다시 시도해 주세요.'); }
     const scored = ok.map((d) => { const ck = judge(d); return { d, ck, sc: score(ck), len: lenOf(ck) }; })
       // 점수가 같으면 한 장 분량에 더 가까운 것
-      .sort((a, b) => b.sc - a.sc || a.len - b.len);
+      // prefer가 있으면 그 조건(예: 줄이기에서 받아들일 수 있는 것)을 먼저 본다
+      .sort((a, b) => (prefer ? (prefer(b.ck) ? 1 : 0) - (prefer(a.ck) ? 1 : 0) : 0) || b.sc - a.sc || a.len - b.len);
     Debug.log('best-of', { tag, tried: n, got: ok.length, scores: scored.map((x) => x.sc), picked: scored[0].sc });
     return scored[0];
   }
@@ -989,6 +990,10 @@ ${transcript}`;
       return d;
     };
     const judge = (d) => checkDoc(autofix(d), notes, theme, meta);
+    // 지금 정리본 빨강에 담긴 마귀 관련 발언(노트 spiritual_warfare 중). 줄이거나 보충할 때 이것이 빠지면 '마귀 쪽' 필수 항목이 떨어져
+    // 줄인 결과가 버려지고 한 장을 넘긴 채 끝난다(2026-12-06 1부 로그: 6/10 → 5/10, 4/10으로 줄이기 2번 모두 버려짐) → 지킬 목록으로 넘긴다
+    const swKept = (d) => { const rt = norm(marksOf(d, 'r')); return (notes.spiritual_warfare || []).filter((x) => String(x).length >= 8 && overlap(x, rt) >= 0.3); };
+    const keepRed = (d) => { const k = swKept(d); return k.length ? `\n빨강으로 담긴 아래 마귀 관련 발언(대적·선포)은 줄이더라도 빨강 표시와 함께 꼭 남기세요(문장을 짧게 다듬는 것은 괜찮음):\n${k.map((x) => `- ${x}`).join('\n')}\n` : ''; };
     // 정리본의 주인공: 노트의 중심 주제 → 가장 무거운 본문 핵심어 → 사용자가 적은 제목의 첫 말
     const theme = String(notes.central_theme || [...(notes.text_keys || [])].sort((a, b) => (b.weight || 0) - (a.weight || 0))[0]?.key || (meta.title || '').split(/[\s,·]/)[0] || '').trim();
     // 상시 축(그리스도·영적 싸움·재창조)과 이번 본문 핵심어 가운데 받아쓰기에 실제로 나온 말은 정리본에서 빠지지 않게 목록으로 넘긴다
@@ -1073,7 +1078,7 @@ ${miss.map((c, i) => `${i + 1}. ${REQUIRED.has(c.key) ? '[필수] ' : ''}${c.lab
 
 이미 통과한 항목은 아래 기준을 계속 지켜야 합니다(보충하다가 이 항목이 빠지면 보충 결과는 버려집니다):
 ${check.filter((c) => c.ok && c.key !== 'length').map((c) => `- ${c.label}: 지금 상태 ${c.detail}`).join('\n') || '- 없음'}
-기존 문장·표시·예화를 지우거나 일반론으로 바꾸지 말고, 빠진 것만 보충하세요. 특히 summary 3줄의 흐름(받은 은혜 → 싸울 것 → 그리하여 살 삶), 마귀 쪽 대지와 빨강 표시, 대지 안의 대조 짝은 건드리지 마세요.
+${keepRed(out)}기존 문장·표시·예화를 지우거나 일반론으로 바꾸지 말고, 빠진 것만 보충하세요. 특히 summary 3줄의 흐름(받은 은혜 → 싸울 것 → 그리하여 살 삶), 마귀 쪽 대지와 빨강 표시, 대지 안의 대조 짝은 건드리지 마세요.
 전체 분량(1,400~1,800자)과 대지 제목 길이(15자 안팎)는 지키세요. 보충한 만큼 다른 문장을 줄이고, 한 장에 넘치면 여러 관점·용어 풀이·묵상 질문을 줄이세요. 같은 JSON 형식과 표시 문법으로, JSON 하나만 출력하세요.
 ${MARK_RULES}
 
@@ -1102,13 +1107,16 @@ ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, secti
 - 대지 수, 대지 제목, 표시([[g|…]] [[r|…]] [[t|…]] [[v|…]] [[y|…]]), 설교자가 직접 밝힌 핵심, 예화 이름, 그리스도와 마귀의 대조 짝은 그대로 두세요.
 - 같은 말을 되풀이한 문장, 긴 인용, 수식어를 줄이세요. 여러 관점·용어 풀이·묵상 질문도 짧게 하세요.
 - 새 내용은 넣지 마세요. 같은 JSON 형식으로, JSON 하나만 출력하세요.
-${MARK_RULES}
+${keepRed(out)}${MARK_RULES}
 
 [정리본]
 ${JSON.stringify(out, null, 1)}`;
-        const short = await call(cfg, cfg.anaModel, [{ text: shortPrompt }], { json: true, temperature: 0.2, thinking: 'medium', timeoutMs: 300000, label: 'shorten(한 장으로 줄이기)' });
+        // 줄이기도 후보 2개를 만들어 점검표 점수가 높은 것을 본다(한 번에 하나만 만들면 마귀 쪽이 빠져 버려지는 일이 잦았다)
+        const sb = await bestOf(FIXES, (i) => call(cfg, cfg.anaModel, [{ text: shortPrompt }], { json: true, temperature: 0.2 + i * 0.2, thinking: 'medium', timeoutMs: 300000, label: `shorten(한 장으로 줄이기 ${i + 1})` }),
+          judge, 'shorten', { sequential: recentRate(), prefer: (ck) => ck.find((c) => c.key === 'length')?.ok && !lostReq(check, ck).filter((c) => c.key !== 'length').length });
+        const short = sb.d;
         if (short && Array.isArray(short.body) && short.body.length) {
-          const again = judge(short);
+          const again = sb.ck;
           const lenOk = again.find((c) => c.key === 'length')?.ok;
           const lost = check.filter((c) => c.ok).length - (again.filter((c) => c.ok).length - 1);
           const lostR = lostReq(check, again).filter((c) => c.key !== 'length');

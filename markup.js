@@ -59,7 +59,9 @@
       // 구절 단위(문장부호 사이)로 나눠 마귀 관련 말이 든 구절만 감싼다
       return t.split(/([.!?;,·]\s*|\s—\s|\s-\s|\(|\))/).map((part) => {
         if (!part || !ctxRed(part) || part.trim().length < 2) return part;
-        const lead = part.match(/^[\s"'“”‘’「」]*/)[0], tail = part.match(/[\s"'“”‘’「」]*$/)[0]; // 따옴표는 빨강 밖에
+        let lead = part.match(/^[\s"'“”‘’「」]*/)[0], tail = part.match(/[\s"'“”‘’「」]*$/)[0]; // 따옴표는 빨강 밖에
+        // 단, 구절 안에 짝이 되는 따옴표가 있으면('아빠 아버지'라 …) 앞 따옴표만 밖에 두면 표시가 따옴표 사이에서 시작하므로 따옴표째 감싼다
+        if (/["'“”‘’「」]/.test(part.slice(lead.length, part.length - tail.length))) { lead = lead.replace(/\S/g, ''); tail = tail.replace(/\S/g, ''); }
         if (part.length - lead.length - tail.length < 2) return part;
         n++;
         return `${lead}[[r|${part.slice(lead.length, part.length - tail.length)}]]${tail}`;
@@ -73,12 +75,13 @@
   // 빨강 다듬기: AI가 빨강을 여러 문장에 걸쳐 칠하면 마귀 쪽이 아닌 문장까지 빨개진다
   // (예: '마귀 있다. 불화살 쏘는 놈 있다. 이게 진짜 보여야 여러분이 은혜 속에서 사는 거예요' 전체가 빨강)
   // → 빨강 안을 문장·구절로 나눠 마귀 쪽 말이 없는 문장은 빨강을 벗기고, 그리스도·은혜 쪽 구절도 벗긴다
-  const CHRIST = /그리스도|예수|은혜|복음|성령|하나님\s*나라|승리|재창조|생명|구원|감사|축복|여자의\s*후손/;
+  const CHRIST = /그리스도|예수|은혜|복음|성령|하나님\s*나라|승리|재창조|생명|구원|감사|축복|여자의\s*후손|자녀|아빠\s*아버지|하나님의\s*아들/;
   // 회복·세움 쪽 말: 마귀 쪽 말이 없는 구절에 이런 말이 있으면 뉘앙스가 바뀐 것(예: '흑암 경제가 무너지고 | 미래 성전이 세워집니다')
   const RESTORE = /세워|세우|세운|살리|살릴|살아|회복|열리|열린|누리|일어서|일어나|드리|이루|성전이|성막이|축복|감사|기쁨|승리|빛나|번성|부흥/;
   const good = (c) => !isDevil(c) && (CHRIST.test(c) || RESTORE.test(c));
   // 구절 나누기: 쉼표, 그리고 '-고/-며/-면서/-지만/-는데/-니/-면/-서/-ㄹ 때' 같은 이음말 뒤
-  const CLAUSE = /(,\s*|(?<=(?:[가-힣](?:고|며|면서|지만|는데|니까|으니|면|어서|아서|해서)|\s때))\s+)/;
+  // 그리고 '자녀의 신분으로 / 그리스도의 이름으로' 처럼 무엇으로 싸우는지 밝힌 말 뒤(그 앞은 그리스도 쪽, 뒤가 대적)
+  const CLAUSE = /(,\s*|(?<=(?:[가-힣](?:고|며|면서|지만|는데|니까|으니|면|어서|아서|해서)|\s때|(?:신분|권세|이름|능력|보혈|말씀)으?로))\s+)/;
   function splitRed(s) {
     const cl = s.split(CLAUSE);
     if (cl.length < 3 || !cl.some((c, i) => i % 2 === 0 && c.trim() && good(c))) return null;
