@@ -370,6 +370,7 @@
       } catch (e) {
         seg.err = e.message;
         if (stopFlag || Gemini.isCancel(e)) { seg.status = 'failed'; seg.err = '중단했어요'; return; }
+        if (e.capped) { seg.status = 'failed'; return; } // 월 지출 한도: 기다려도 안 풀림
         const limited = e.status === 429 || e.status === 503;
         if (!limited) other++;
         if (other >= 3 || attempt === 7) { seg.status = 'failed'; return; }

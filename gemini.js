@@ -85,6 +85,15 @@
     return 'minute';
   }
   const RATE_TEXT = { day: '하루 사용 한도', spend: '10분 사용 금액 한도', tokens: '분당 토큰 한도', minute: '분당 요청 한도' };
+  // 지출 한도: AI Studio '지출(Spend)'에서 정한 프로젝트 월 지출 한도나 결제 등급의 월 한도에 닿으면
+  // 403 "Spend cap breached for project…" 또는 429 "…exceeded its monthly spending cap"으로 거절한다(12/7 1부 노트 단계).
+  // 기다리거나 다른 모델로 바꿔도 같은 프로젝트라 계속 막히므로 다시 하지 않고 바로 알린다.
+  const isSpendCap = (msg) => /spend(ing)?[\s_-]*cap|monthly[\s\S]{0,20}spend/i.test(String(msg || ''));
+  function capErr() {
+    const e = new Error('이번 달 Gemini 지출 한도에 도달했어요. AI Studio의 지출(Spend) 설정에서 월 지출 한도를 올리거나 끈 뒤 \'정리만 다시 하기\'를 눌러 주세요(반영까지 최대 10분쯤 걸려요). 받아쓰기는 그대로 남아 있어요.');
+    e.capped = true;
+    return e;
+  }
   function rateErr(msg) {
     markRate();
     const kind = rateKind(msg);
@@ -109,7 +118,7 @@
   async function callRetry(cfg, model, parts, opts) {
     for (let k = 0; ; k++) {
       try { return await callOnce(cfg, model, parts, opts); } catch (e) {
-        if (e.status !== 429 || isCancel(e) || opts.label === 'stt' || opts.label === 'live' || e.rateKind === 'day' || k >= RATE_WAITS.length) throw e;
+        if (e.status !== 429 || e.capped || isCancel(e) || opts.label === 'stt' || opts.label === 'live' || e.rateKind === 'day' || k >= RATE_WAITS.length) throw e;
         // 후보 2개가 똑같이 기다렸다 동시에 다시 보내지 않게 조금씩 어긋나게
         const wait = Math.min(120000, Math.max(e.retryAfter || 0, RATE_WAITS[k]) + Math.round(Math.random() * 5000));
         Debug.log('rate-wait', { label: opts.label || '', model, kind: e.rateKind, retry: k + 1, waitMs: wait, retryAfter: e.retryAfter || null });
@@ -127,7 +136,7 @@
     try {
       return await callRetry(cfg, model, parts, opts);
     } catch (e) {
-      if (isCancel(e)) throw e;
+      if (isCancel(e) || e.capped) throw e;
       // 고른 모델을 못 쓰면 정리 전체가 실패하지 않게 기본 모델로 한 번 더 (화면에 알림)
       if (e.badModel && model !== DEFAULT_MODEL) {
         Debug.log('model-fallback', { label: opts.label || '', from: model, to: DEFAULT_MODEL, message: cap(e.message, 300) });
@@ -169,7 +178,7 @@
           Debug.log('gemini-error', { label, model, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
           // 이 모델이 생각 예산 설정을 받지 않으면 빼고 다시
           if (withThinking && thinking != null && res.status === 400 && /thinking/i.test(msg)) return send(false);
-          const err = res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
+          const err = isSpendCap(msg) ? capErr() : res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
           err.status = res.status;
           if (badModelErr(res.status, msg)) err.badModel = true;
           // 429일 때 Gemini가 알려주는 대기 시간 (예: "37s")
@@ -359,7 +368,7 @@
       if (!res.ok) {
         const msg = data.error?.message || '';
         Debug.log('gemini-error', { label: 'stt-transcribe', model: cfg.sttModel, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
-        const err = res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
+        const err = isSpendCap(msg) ? capErr() : res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
         err.status = res.status;
         const ri = (data.error?.details || []).find((d) => d.retryDelay);
         if (ri) err.retryAfter = parseFloat(ri.retryDelay) * 1000;
