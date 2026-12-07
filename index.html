@@ -149,19 +149,15 @@
     <label>실시간 정리 간격(분)<input id="cfgLiveMin" type="number" min="1" max="15" step="1"></label>
     <label>분당 받아쓰기 요청 수<input id="cfgRpm" type="number" min="1" max="60" step="1"></label>
     <p class="hint">무료 Gemini 키는 분당 약 10회까지라 8을 권해요. 유료 키면 올려도 돼요.</p>
-    <div class="row">
+    <div class="cfg-tools">
       <button type="button" id="btnGoogle" class="btn">구글 드라이브 연결</button>
       <span id="googleState" class="hint"></span>
-    </div>
-    <div class="row end">
       <button type="button" id="btnTest" class="btn">Gemini 연결 확인</button>
-      <button value="ok" id="btnSaveCfg" class="btn primary">저장</button>
-    </div>
-    <p class="hint" id="testState"></p>
-    <div class="row">
+      <p class="hint" id="testState"></p>
       <button type="button" id="btnDebug" class="btn">디버그 로그 내보내기</button>
       <span class="hint">정리 문제를 살펴볼 때 이 파일을 보내 주세요. API 키는 들어가지 않아요.</span>
     </div>
+    <button value="ok" id="btnSaveCfg" class="btn primary cfg-save">저장</button>
   </form>
 </dialog>
 

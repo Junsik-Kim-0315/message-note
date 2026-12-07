@@ -89,8 +89,10 @@
   // 403 "Spend cap breached for project…" 또는 429 "…exceeded its monthly spending cap"으로 거절한다(12/7 1부 노트 단계).
   // 기다리거나 다른 모델로 바꿔도 같은 프로젝트라 계속 막히므로 다시 하지 않고 바로 알린다.
   const isSpendCap = (msg) => /spend(ing)?[\s_-]*cap|monthly[\s\S]{0,20}spend/i.test(String(msg || ''));
-  function capErr() {
-    const e = new Error('이번 달 Gemini 지출 한도에 도달했어요. AI Studio의 지출(Spend) 설정에서 월 지출 한도를 올리거나 끈 뒤 \'정리만 다시 하기\'를 눌러 주세요(반영까지 최대 10분쯤 걸려요). 받아쓰기는 그대로 남아 있어요.');
+  function capErr(msg) {
+    // 한도를 올린 프로젝트가 키의 프로젝트와 같은지 확인할 수 있게 프로젝트 번호를 함께 보여 준다
+    const pid = (String(msg || '').match(/projects\/(\d+)/) || [])[1];
+    const e = new Error(`이번 달 Gemini 지출 한도에 도달했어요${pid ? `(프로젝트 번호 ${pid})` : ''}. AI Studio의 지출(Spend) 설정에서 이 프로젝트의 월 지출 한도를 올리거나 끈 뒤 '정리만 다시 하기'를 눌러 주세요(반영까지 10분쯤 걸려요). 받아쓰기는 그대로 남아 있어요.`);
     e.capped = true;
     return e;
   }
@@ -178,7 +180,7 @@
           Debug.log('gemini-error', { label, model, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
           // 이 모델이 생각 예산 설정을 받지 않으면 빼고 다시
           if (withThinking && thinking != null && res.status === 400 && /thinking/i.test(msg)) return send(false);
-          const err = isSpendCap(msg) ? capErr() : res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
+          const err = isSpendCap(msg) ? capErr(msg) : res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
           err.status = res.status;
           if (badModelErr(res.status, msg)) err.badModel = true;
           // 429일 때 Gemini가 알려주는 대기 시간 (예: "37s")
@@ -368,7 +370,7 @@
       if (!res.ok) {
         const msg = data.error?.message || '';
         Debug.log('gemini-error', { label: 'stt-transcribe', model: cfg.sttModel, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
-        const err = isSpendCap(msg) ? capErr() : res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
+        const err = isSpendCap(msg) ? capErr(msg) : res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
         err.status = res.status;
         const ri = (data.error?.details || []).find((d) => d.retryDelay);
         if (ri) err.retryAfter = parseFloat(ri.retryDelay) * 1000;
