@@ -155,6 +155,42 @@
     }
   }
 
+  // 생각 요약(includeThoughts)을 거절한 모델은 다음부터 빼고 보낸다
+  const noThoughts = new Set();
+  // 스트리밍(SSE) 응답을 모아 한 번에 받은 응답과 같은 모양으로 만든다
+  async function readStream(res) {
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', out = [], finish = '', usage = null, error = null;
+    const take = (line) => {
+      if (!line.startsWith('data:')) return;
+      let d; try { d = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+      if (d.error) { error = d.error; return; }
+      const c = d.candidates?.[0];
+      if (c?.content?.parts) out.push(...c.content.parts);
+      if (c?.finishReason) finish = c.finishReason;
+      if (d.usageMetadata) usage = d.usageMetadata;
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { take(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+    }
+    take((buf + dec.decode()).trim());
+    if (error) return { error };
+    return { candidates: [{ content: { parts: out }, finishReason: finish }], usageMetadata: usage };
+  }
+  // 'Load failed'를 무조건 '인터넷이 끊겼다'로 알리면 와이파이를 의심하게 된다 → 실제로 끊겼는지, 기다리던 연결이 닫힌 건지 나눠 알린다
+  const STEP_NAME = (label) => (String(label || '').match(/\(([^)]+)\)/) || [])[1] || label || 'Gemini 요청';
+  function netMessage(raw, label, sec) {
+    const step = STEP_NAME(label);
+    if (navigator.onLine === false) return `휴대폰 인터넷이 끊겨 '${step}' 단계를 마치지 못했어요(${raw}). 연결된 뒤 '정리만 다시 하기'를 눌러 주세요.`;
+    if (document.hidden) return `화면이 꺼지거나 다른 앱으로 넘어가 '${step}' 단계 연결이 끊겼어요(${raw}). 화면을 켜 둔 채 '정리만 다시 하기'를 눌러 주세요.`;
+    return `'${step}' 단계에서 Gemini 서버와의 연결이 끊겼어요(${raw}, ${sec}초 기다리던 중, 세 번 시도). 인터넷 문제가 아니라 응답이 오래 걸려 연결이 닫힌 것일 수 있어요. '정리만 다시 하기'를 눌러 주시고, 계속되면 설정의 '디버그 로그 내보내기' 파일을 보내 주세요.`;
+  }
+
   async function callOnce(cfg, model, parts, { json = false, temperature = 0.3, timeoutMs = 120000, thinking = null, label = '' } = {}) {
     if (!cfg.key) throw new Error('설정에서 Gemini API 키를 넣어주세요.');
     const send = async (withThinking) => {
@@ -168,20 +204,29 @@
         const generationConfig = { maxOutputTokens: json ? 65536 : 16384, ...(noTemp(model) ? {} : { temperature }), ...(json ? { responseMimeType: 'application/json' } : {}) };
         const tc = withThinking ? thinkingConfig(model, thinking) : null;
         if (tc) generationConfig.thinkingConfig = tc;
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        // 받아쓰기 말고는 스트리밍으로 받는다. 한 번에 받는 방식은 생각이 긴 단계(노트·정리본)에서 몇 분 동안
+        // 한 바이트도 오지 않아, 아이폰 Safari나 중간 서버가 연결을 닫아 버린다('Load failed', 12/9 계속 실패).
+        // 스트리밍은 생각 요약·답 조각이 계속 흘러와 연결이 살아 있다.
+        const stream = label !== 'stt';
+        if (stream && tc && tc.thinkingBudget !== 0 && !noThoughts.has(model)) tc.includeThoughts = true;
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, {
           method: 'POST',
           signal: ctrl.signal,
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
           body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
+        let data = !res.ok || !stream ? await res.json().catch(() => ({})) : await readStream(res);
+        if (Array.isArray(data)) data = data[0] || {};
+        if (!res.ok || data.error) {
           const msg = data.error?.message || '';
           Debug.log('gemini-error', { label, model, status: res.status, message: cap(msg, 1000), ms: Date.now() - t0 });
           // 이 모델이 생각 예산 설정을 받지 않으면 빼고 다시
           if (withThinking && thinking != null && res.status === 400 && /thinking/i.test(msg)) return send(false);
-          const err = isSpendCap(msg) ? capErr(msg) : res.status === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${res.status}: ${msg}`.trim());
-          err.status = res.status;
+          // 이 모델이 생각 요약(includeThoughts)을 받지 않으면 빼고 다시
+          if (tc && tc.includeThoughts && res.status === 400 && /include_?thoughts/i.test(msg)) { noThoughts.add(model); return send(withThinking); }
+          const st = res.ok ? (data.error.code || 500) : res.status;
+          const err = isSpendCap(msg) ? capErr(msg) : st === 429 ? rateErr(msg) : new Error(`Gemini 오류 ${st}: ${msg}`.trim());
+          err.status = st;
           if (badModelErr(res.status, msg)) err.badModel = true;
           // 429일 때 Gemini가 알려주는 대기 시간 (예: "37s")
           const ri = (data.error?.details || []).find((d) => d.retryDelay);
@@ -216,9 +261,11 @@
     const isNet = (e) => e && !e.status && !e.badJson && /load failed|failed to fetch|network|internet|connection/i.test(String(e.message || ''));
     const sendNet = async (w) => {
       for (let k = 0; ; k++) {
+        const t0 = Date.now();
         try { return await send(w); } catch (e) {
-          if (!isNet(e) || k >= 2) { if (isNet(e)) e.message = `인터넷 연결이 끊겨 정리를 마치지 못했어요(${e.message}). 화면을 켜 둔 채 다시 시도해 주세요.`; throw e; }
-          Debug.log('gemini-error', { label, model, status: 'network', message: String(e.message || ''), retry: k + 1 });
+          const sec = Math.round((Date.now() - t0) / 1000);
+          if (!isNet(e) || k >= 2) { if (isNet(e)) e.message = netMessage(e.message, label, sec); throw e; }
+          Debug.log('gemini-error', { label, model, status: 'network', message: String(e.message || ''), retry: k + 1, ms: Date.now() - t0, online: navigator.onLine, hidden: document.hidden });
           await new Promise((r) => setTimeout(r, k ? 8000 : 3000));
         }
       }
