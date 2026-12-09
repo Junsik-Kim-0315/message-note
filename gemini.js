@@ -155,7 +155,7 @@
     }
   }
 
-  async function callOnce(cfg, model, parts, { json = false, temperature = 0.3, timeoutMs = 120000, thinking = null, label = '' } = {}) {
+  async function callOnce(cfg, model, parts, { json = false, temperature = 0.3, timeoutMs = 120000, thinking = null, label = '', system = '' } = {}) {
     if (!cfg.key) throw new Error('설정에서 Gemini API 키를 넣어주세요.');
     const send = async (withThinking) => {
       if (stopped) throw cancelErr();
@@ -172,7 +172,7 @@
           method: 'POST',
           signal: ctrl.signal,
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
-          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+          body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents: [{ role: 'user', parts }], generationConfig }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -407,20 +407,25 @@
   async function transcribe(cfg, blob, prevTail, { mime = 'audio/wav', approxSec = 30 } = {}) {
     if (isTranscribeModel(cfg.sttModel)) return viaDedicated(cfg, blob, mime, approxSec, () => transcribe({ ...cfg, sttModel: sttFallback(cfg) }, blob, prevTail, { mime, approxSec }));
     const len = approxSec >= 60 ? `약 ${Math.round(approxSec / 60)}분` : `약 ${approxSec}초`;
-    const prompt = `이 오디오는 한국 교회 현장 예배 녹음의 ${len} 구간입니다.
-들리는 말을 한국어로 처음부터 끝까지 빠짐없이 그대로 받아쓰세요. 요약하거나 줄이지 마세요.
-- 성경 책 이름, 장·절, 교회 용어(은혜, 성령, 언약 등)는 바른 표기로 쓰세요.
-- 설교가 순차통역될 수 있어요. 한국어 한 문장 뒤에 통역자의 중국어(또는 일본어·영어 등)가 같은 크기로 번갈아 나오기도 해요. 외국어 부분만 건너뛰고, 그 사이사이 한국어 문장은 하나도 빼지 말고 모두 받아쓰세요. 통역 때문에 문장 사이가 끊겨도 설교자의 말을 자연스럽게 이어 쓰세요. 외국어가 섞였다고 구간 전체를 비우면 안 됩니다.
-- 잘 들리지 않는 부분은 지어내지 말고 생략하세요.
-- 목사·인도자 한 사람이 소리 내어 하는 기도(대표기도, 설교 전후 기도, 마무리 기도)는 (기도)로 줄이지 말고 그대로 받아쓰세요.
-- 설교 중에 설교자가 부르거나 이끄는 찬양은 가사와 사이사이 하는 말을 모두 그대로 받아쓰세요(가사도 설교의 일부예요). 말하는 사람 없이 찬양대·반주만 나오는 구간만 (찬양) 한 줄로, 회중이 다 같이 소리 내는 기도·신앙고백은 (기도), 광고는 (광고)로 쓰세요. 애매하면 받아쓰세요.
-- 이 지시를 어떻게 적용할지 고민한 내용, 지시문 되풀이, 시간 표시, 초안, 영어 설명은 절대 쓰지 말고 받아쓴 한국어 문장만 바로 출력하세요.
-- 말소리가 전혀 없으면 설명 없이 아무것도 출력하지 마세요. 배경 음악이 깔려 있어도 말하는 소리가 있으면 받아쓰세요.
-- 화자 이름, 시간, 머리말('다음은…'), 영어 설명 없이 받아쓴 한국어 문장만 출력하세요.
-${window.MN_TERMS ? `- 이전에 자주 잘못 받아쓴 말(잘못→바름): ${window.MN_TERMS}\n` : ''}${prevTail ? `직전 구간의 끝부분(문맥 참고용일 뿐이니 비교하거나 다시 쓰지 말고, 이번 오디오만 받아쓰세요): "${prevTail}"` : ''}`;
+    // 2026-12-09: 3.8-flash는 생각을 끌 수 없어(가장 낮은 단계가 low) 지시문을 어떻게 적용할지, 직전 구간과 어떻게 이을지 '소리 내어 고민한' 초안
+    // ('From previous context: …', '- 00:01-00:05: "…" - (Chinese)', 'The instructions say: …')을 답 앞에 쓰고 본문을 한 번 더 쓰는 일이 잦았다.
+    // → 규칙은 시스템 지시로 옮기고(답에서 되읊지 않게), 직전 구간 끝부분은 더 넣지 않는다('From previous context' 고민의 원인).
+    //   그래도 섞이면 Learn.undraft가 걷어 낸다. prevTail은 호출하는 쪽 호환을 위해 받기만 한다.
+    void prevTail;
+    const system = `당신은 한국어 받아쓰기 기계입니다. 오디오에서 들린 한국어 문장만 출력합니다.
+규칙:
+- 들리는 말을 처음부터 끝까지 빠짐없이 그대로 받아씁니다. 요약하거나 줄이지 않습니다.
+- 성경 책 이름, 장·절, 교회 용어(은혜, 성령, 언약 등)는 바른 표기로 씁니다.
+- 설교가 순차통역될 수 있습니다. 통역자의 중국어(또는 일본어·영어 등)는 아무 표시도 남기지 않고 건너뛰고, 그 사이사이 한국어 문장은 하나도 빼지 않고 이어 씁니다. 외국어가 섞였다고 구간 전체를 비우지 않습니다.
+- 잘 들리지 않는 부분은 지어내지 않고 생략합니다.
+- 목사·인도자 한 사람이 소리 내어 하는 기도는 그대로 받아씁니다. 설교 중 설교자가 부르거나 이끄는 찬양은 가사도 받아씁니다. 말하는 사람 없이 찬양대·반주만 나오는 구간만 (찬양), 회중이 다 같이 하는 기도·신앙고백은 (기도), 광고는 (광고) 한 줄로 씁니다. 애매하면 받아씁니다.
+- 배경 음악이 깔려 있어도 말하는 소리가 있으면 받아씁니다. 말소리가 전혀 없으면 아무것도 출력하지 않습니다.
+출력 형식(꼭 지킬 것):
+- 받아쓴 한국어 문장을 한 번만, 이어진 글로 출력합니다. 같은 내용을 목록과 본문으로 두 번 쓰지 않습니다.
+- 시간 표시(00:00), 줄머리 '-', 화자 표시(female:, 남자: 등), (통역)·(Chinese) 같은 표시, 따옴표로 감싼 초안, 영어 낱말·메모, 이 규칙에 대한 생각이나 되풀이는 절대 출력하지 않습니다.${window.MN_TERMS ? `\n- 이전에 자주 잘못 받아쓴 말(잘못→바름): ${window.MN_TERMS}` : ''}`;
     const data = await blobToBase64(blob);
-    return call(cfg, cfg.sttModel, [{ text: prompt }, { inline_data: { mime_type: mime, data } }],
-      { temperature: 0, thinking: 0, timeoutMs: approxSec >= 60 ? 240000 : 90000, label: 'stt' });
+    return call(cfg, cfg.sttModel, [{ inline_data: { mime_type: mime, data } }, { text: `이 오디오(한국 교회 예배 녹음, ${len})를 규칙대로 받아쓰세요. 받아쓴 한국어 문장만 출력하세요.` }],
+      { temperature: 0, thinking: 0, timeoutMs: approxSec >= 60 ? 240000 : 90000, label: 'stt', system });
   }
 
   // 첫 받아쓰기가 '(없음)'이나 '(찬양)'처럼 비어 돌아왔을 때 다시 묻는 짧은 지시
@@ -429,7 +434,7 @@ ${window.MN_TERMS ? `- 이전에 자주 잘못 받아쓴 말(잘못→바름): $
     const len = approxSec >= 60 ? `약 ${Math.round(approxSec / 60)}분` : `약 ${approxSec}초`;
     const prompt = `이 오디오(${len})에서 들리는 한국어 말을 처음부터 끝까지 그대로 받아쓰세요. 찬양 가사도 들리면 받아쓰세요.
 중국어·일본어 등 외국어 부분은 빼고 한국어만 쓰세요. 배경 음악이 깔려 있어도 말소리는 받아쓰세요.
-머리말·시간 표시·영어 설명 없이 받아쓴 한국어 문장만 출력하세요. 한국어가 정말 한 마디도 없으면 아무것도 출력하지 마세요.`;
+머리말·시간 표시·화자 표시·(통역) 표시·영어 메모 없이, 받아쓴 한국어 문장을 한 번만 이어진 글로 출력하세요. 한국어가 정말 한 마디도 없으면 아무것도 출력하지 마세요.`;
     const data = await blobToBase64(blob);
     return call(cfg, cfg.sttModel, [{ inline_data: { mime_type: mime || 'audio/wav', data } }, { text: prompt }],
       { temperature: 0.2, thinking: 0, timeoutMs: approxSec >= 60 ? 240000 : 90000, label: 'stt' });

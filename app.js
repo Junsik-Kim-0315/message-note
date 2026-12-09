@@ -290,7 +290,7 @@
     if (!t) return '';
     if (window.Learn?.scrubMeta) t = window.Learn.scrubMeta(t).trim(); // 지시문을 두고 고민한 글·초안 걷어 내기
     const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
-    const label = (l) => /^[(（\[]\s*(기도|찬양|광고|연주|음악|무음|없음|침묵|잡음|소음|말소리 없음|빈 문자열|중국어|외국어|통역)[^)）\]]{0,12}[)）\]]\.?$/.test(l);
+    const label = (l) => /^[(（\[]\s*(기도|찬양|광고|연주|음악|무음|없음|침묵|잡음|소음|말소리 없음|빈 문자열|중국어|외국어|통역|chinese|japanese|english|music)[^)）\]]{0,12}[)）\]]\.?$/i.test(l);
     const meta = /(빈 문자열|백색 ?소음|아무것도 출력하지|반환합니다|출력하지 않|(말소리|한국어)[가는이나]? ?(없|들리지 않))/;
     // 한글이 하나도 없는 영어 설명 줄(예: 'The provided audio matches the following Korean transcription')과
     // '다음은 받아쓴 내용입니다' 같은 머리말은 버린다
@@ -354,7 +354,9 @@
         seg.text = cleanStt(raw);
         // 실시간 녹음 구간이 비어 돌아오거나, 답에 지시문을 두고 고민한 글이 섞였으면(2026-11-29 2부) 짧은 지시로 한 번 더 묻는다
         const blobOf = wav instanceof Blob ? wav : wav.blob;
-        if (blobOf && !wav.remote && !seg.retried && Learn.deliberating(raw)) {
+        // 2026-12-09: 초안(시간·(통역) 표시 목록)만 있고 깨끗한 본문이 안 붙어 온 경우도 다시 묻는다(초안에서 살린 글은 말이 빠졌을 수 있어서)
+        const dr = Learn.undraft ? Learn.undraft(raw) : { sure: true };
+        if (blobOf && !wav.remote && !seg.retried && (Learn.deliberating(raw) || !dr.sure)) {
           seg.retried = true;
           await rateGate();
           try { const again = cleanStt(await Gemini.transcribePlain(cfg, blobOf, wav.mime || blobOf.type, wav.sec)); if (again) seg.text = again; } catch (e) {}
