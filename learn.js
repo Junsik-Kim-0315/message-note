@@ -176,13 +176,80 @@
   const dropEnglish = (m) => ((m.match(/[A-Za-z]{2,}/g) || []).length >= 4 ? '' : m); // 영어 낱말 4개 이상일 때만(이름·약어는 지킴)
   // 받아쓰기 모델이 지시문을 어떻게 적용할지 '소리 내어 고민한' 글을 답에 섞는 일(2026-11-29 2부: 'Wait! … (찬양)?', '다시 규칙 확인:',
   // 지시문 되풀이, '00:07: …' 시간 붙은 초안, '[Lyrics:' 등). 그런 줄·문장을 걷어 낸다.
-  const META_KO = /(한 줄로만 표시|찬양·연주는|통역 부분(만)? 건너뛰|규칙 확인|규칙에서|규칙입니다|규칙:|지침[:에]|지침이|규정에 따라|처리해야 (할지|하는지)|처리하는 것이|축약해야|받아쓰기 규칙|고유명사, 표준어|예배 녹음 한국어 받아쓰기|이 오디오는 한국 교회|들리는 말을 한국어로 처음부터|요약하거나 줄이지 마세요|직전 구간의 끝부분|자주 잘못 받아쓴 말|구간(은|이므로)[^.]{0,30}(찬양|음악|연주)|인도자가 멘트|추임새|찬양 섹션|찬양 가사\s*:|"\s*vs\.?\s*")/;
+  const META_KO = /(한 줄로만 표시|찬양·연주는|통역 부분(만)? 건너뛰|규칙 확인|규칙에서|규칙입니다|규칙:|지침[:에]|지침이|규정에 따라|처리해야 (할지|하는지)|처리하는 것이|축약해야|받아쓰기 규칙|외국어 부분만 건너뛰|한국어 문장은 하나도 빼지|사이사이 한국어 문장|고유명사, 표준어|예배 녹음 한국어 받아쓰기|이 오디오는 한국 교회|들리는 말을 한국어로 처음부터|요약하거나 줄이지 마세요|직전 구간의 끝부분|자주 잘못 받아쓴 말|구간(은|이므로)[^.]{0,30}(찬양|음악|연주)|인도자가 멘트|추임새|찬양 섹션|찬양 가사\s*:|"\s*vs\.?\s*")/;
   const META_EN = /^\s*[-*]?\s*(wait|rules?|let'?s|then|follow|notice|so,|yes[!,]|ok(ay)?[,!]|should|if (it|you|the|a)|are these|some prompts|when (praise|singing)|in (standard|this)|usually|check|actually|hmm|now,?|here|like|the (congregation|pastor|speaker|lyrics|whole)|pastor|congregation|sung|he is|she is|or just|writing|transcrib\w*)\b/i;
   const englishHeavy = (t) => { const en = (t.match(/[A-Za-z]{2,}/g) || []).length; const ko = (t.match(/[가-힣]/g) || []).length; return en >= 3 && en * 2 > ko; };
   const isMeta = (t) => META_KO.test(t) || META_EN.test(t) || englishHeavy(t);
   const deliberating = (text) => String(text || '').split(/\n+/).filter((l) => isMeta(l)).length >= 3;
+  // 받아쓰기 모델(생각을 끌 수 없는 3.x)이 답에 '초안'을 먼저 쓰고 그 뒤에 깨끗한 받아쓰기를 붙이는 일(2026-12-09 실시간):
+  // 'From previous context: "…" Current: - "…" ? No, … Wait, … -> 00:00 "…" - 00:01-00:05: "…" - (Chinese) - …"또?"사람이라니까. …',
+  // '- 00:00: 보세요. … - (통역) - … - (통역)보세요. …', 'The instructions say: "…받아쓰세요." 은사는 … 한다.은사는 … 한다.', 'female: 기약대로 …'
+  // → 초안 표시(시간, (Chinese)·(통역), 목록 줄표, 영어 고민 글)가 마지막으로 나온 뒤의 깨끗한 본문만 남긴다.
+  //   뒤에 본문이 없으면 초안에서 표시·영어·따옴표만 걷어 한국어를 살린다. 같은 말이 두 번(초안+본문) 이어지면 한 번만.
+  const SPEAKER = /(^|[\n.!?。"”]\s*|\s)(?:female|male|speaker\s*\d*|narrator|pastor|interpreter|화자\s*\d*|여자|남자|여성|남성|통역자?|설교자)\s*[:：]\s*(?=\S)/gi;
+  const DRAFT = /\(\s*(?:chinese|japanese|english|mandarin|cantonese|translation|interpret\w*|foreign|music|singing|통역|중국어|일본어|영어|외국어)\s*\)|\b\d{2}:\d{2}(?:\s*[-~–]\s*\d{2}:\d{2})?\s*[:：]|(?:^|\s)-\s+(?=\d{2}:\d{2}|["“(])|->|\bfrom (?:the )?previous (?:context|segment|chunk)\b\s*:?|\bcurrent(?: segment| chunk| audio)?\s*:|\b(?:wait|hmm|actually|okay|ok|no),(?=\s)|\bthe (?:instructions?|rules?|prompt) (?:says?|said|states?)\s*:?|\b(?:let me|i (?:need|should|will))\b[^가-힣]*|\b(?:transcript(?:ion)?|output|final|korean only)\s*:/gi;
+  const DRAFT1 = new RegExp(DRAFT.source, 'i'); // test용(g 깃발 없이)
+  const hangul = (t) => (String(t).match(/[가-힣]/g) || []).length;
+  // 초안 표시·영어 고민 글·따옴표를 걷어 한국어만 살린다(뒤에 깨끗한 본문이 없을 때)
+  // 초안 표시(시간·(통역)·줄표·'->'·'Wait,' 같은 고민 말머리)와 따옴표만 걷는다
+  const stripMarks = (t) => String(t)
+    .replace(DRAFT, ' ')
+    .replace(/\(\s*(?:or|=)[^)]*\)/gi, ' ') // '(or "사람이라니까요"?)'
+    .replace(/["“”]/g, ' ').replace(/\s+\?(?=\s|$)/g, ' ').replace(/(?:^|\s)-(?=\s|$)/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ').trim();
+  // 비교용: 영어 낱말 덩어리까지 걷어 한국어만
+  const stripDraft = (t) => stripMarks(String(t).replace(/(?:^|\s)[A-Za-z][A-Za-z'’ ,]*[A-Za-z](?=[\s?!.:"“]|$)\s*[?:!]?/g, ' ')).replace(/\s{2,}/g, ' ');
+  // 문장 단위로 나눈다('한다.은사는'처럼 띄어쓰기 없이 붙은 것도)
+  const sentences = (t) => String(t).split(/(?<=[.?!])\s*(?=["“]?[가-힣])/).map((x) => x.trim()).filter(Boolean);
+  const bigrams = (t) => { const s = String(t).replace(/[^가-힣A-Za-z0-9]/g, ''); const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  function similar(a, b) {
+    const A = bigrams(a), B = bigrams(b); let n = 0, ta = 0, tb = 0;
+    A.forEach((v) => { ta += v; }); B.forEach((v) => { tb += v; });
+    A.forEach((v, k) => { n += Math.min(v, B.get(k) || 0); });
+    return ta + tb ? (2 * n) / (ta + tb) : 0;
+  }
+  // 같은 내용이 두 번(앞 절반 ≈ 뒤 절반) 이어 나오면 더 긴 쪽 하나만
+  function dedupHalves(t) {
+    const ss = sentences(t);
+    if (ss.length < 2) return t;
+    let best = null;
+    for (let k = 1; k < ss.length; k++) {
+      const a = ss.slice(0, k).join(' '), b = ss.slice(k).join(' ');
+      const ha = hangul(a), hb = hangul(b);
+      if (ha < 15 || hb < 15 || ha > hb * 1.7 || hb > ha * 1.7) continue;
+      const sim = similar(a, b);
+      if (sim >= 0.75 && (!best || sim > best.sim)) best = { sim, a, b };
+    }
+    if (!best) return t;
+    return hangul(best.a) > hangul(best.b) ? best.a : best.b;
+  }
+  // 한 구간(30초~5분, 많아야 수천 자)에만 쓴다. 설교 전체처럼 긴 글은 앞뒤 절반의 글자 짝 분포가 저절로 비슷해져서 중복으로 잘못 볼 수 있다.
+  const UNDRAFT_MAX = 3000;
+  function undraft(text) {
+    let t = String(text || '').replace(SPEAKER, '$1');
+    if (t.length > UNDRAFT_MAX) return { text: t.replace(/\(\s*(?:chinese|japanese|english|mandarin|통역|중국어|일본어|외국어)\s*\)/gi, ' ').replace(/ {2,}/g, ' '), draft: false, sure: true };
+    const marks = [...t.matchAll(DRAFT)];
+    if (!marks.length) return { text: dedupHalves(t), draft: false, sure: true };
+    const last = marks[marks.length - 1];
+    let end = last.index + last[0].length;
+    // 마지막 표시 바로 뒤의 따옴표 묶음('- 00:28-00:30: "…또?"', 'The instructions say: "…"')은 초안이니 건너뛴다
+    const q = t.slice(end).match(/^\s*["“][^"”]*["”]/);
+    if (q) end += q[0].length;
+    const head = t.slice(0, end), tail = t.slice(end).replace(/^[\s.,:;)\]-]+/, '').trim();
+    // 뒤 본문이 앞 초안을 다시 쓴 것(비슷함)일 때만 뒤만 남긴다. 아니면 '…말씀. (통역) 다음 말씀'처럼 진짜 말 사이에 표시만 낀 것이니 다 살린다.
+    // 앞부분에서 지시문을 따옴표로 되읊은 것('The instructions say: "외국어 부분만 건너뛰고…"')은 빼고 본다
+    const headKo = stripDraft(head.replace(/["“][^"”]*["”]/g, (m) => (isMeta(m) ? ' ' : m)));
+    if (hangul(tail) >= 10 && (similar(headKo, tail) >= 0.5 || hangul(headKo) < 5)) return { text: dedupHalves(tail), draft: true, sure: true };
+    // 본문을 따로 못 찾았으면 표시만 걷고 그대로 둔다(영어 고민 글은 scrubMeta의 줄·문장 거르기가 맡는다)
+    return { text: t, draft: true, sure: hangul(tail) >= 10 };
+  }
   function scrubMeta(text) {
+    text = String(text || '');
+    text = text.length <= UNDRAFT_MAX ? undraft(text).text : text.split('\n').map((l) => undraft(l).text).join('\n'); // 긴 글(설교 전체)은 줄=구간 단위로
     const delib = deliberating(text);
+    return scrubLines(text, delib).split('\n').map((l) => (DRAFT1.test(l) ? stripMarks(l) : l)).join('\n');
+  }
+  function scrubLines(text, delib) {
     return String(text || '').split('\n').map((l) => {
       l = l.replace(/^\s*\[?\s*(lyrics|가사)\s*:?\s*/i, '').replace(/^\s*\]\s*$/, '')
         .replace(/^\s*\d{1,2}:\d{2}(\s*[~\-]\s*\d{1,2}:\d{2})?\s*:?\s*(?=\S)/, '') // '00:07: …', '02:08~05:15 …'
@@ -293,5 +360,5 @@
 
   // 정리할 때 반드시 살릴 설교자 핵심 어휘를 넘긴다
   const vocabOf = (p) => (p?.vocab || []).map((v) => String(v).split(/[(]/)[0].trim());
-  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
+  window.Learn = { scrubMeta, undraft, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
 })();
