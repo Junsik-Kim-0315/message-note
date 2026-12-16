@@ -1,11 +1,14 @@
 (function () {
   const { esc, mark } = window.Markup;
   const $ = (id) => document.getElementById(id);
-  const SEG_SEC = 30;
+  // 실시간 녹음 조각 길이: 범용 모델은 30초, 받아쓰기 전용 모델은 1분(조각마다 파일 올리기+받아쓰기 두 번 요청이라 한도를 아끼려고)
+  const segSec = () => (window.Gemini?.isTranscribeModel(cfg.sttModel) ? 60 : 30);
+  // 전용 모델은 앞 조각의 끝을 문맥으로 받지 못하므로, 앞 조각 끝 LEAD_SEC초를 다음 조각 앞에 붙여 보내 경계에서 잘린 말을 살린다
+  const LEAD_SEC = 2;
   const TARGET_RATE = 16000;
 
   // ---------- 설정 ----------
-  const DEFAULT_CFG = { key: '', sttModel: 'gemini-3.8-flash', anaModel: 'gemini-3.8-flash', docModel: '', sttTerms: '', liveMin: 3, rpm: 8, micId: '', micLabel: '' };
+  const DEFAULT_CFG = { key: '', sttModel: 'gemini-transcribe-1', anaModel: 'gemini-3.8-flash', docModel: '', sttTerms: '', liveMin: 3, rpm: 8, micId: '', micLabel: '' };
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) {
@@ -25,6 +28,11 @@
   };
   let lastWav = null; // Gemini에 보낸 마지막 구간 소리 (들어보기용)
   let cfg = fixModels({ ...DEFAULT_CFG, ...store.get('mn_cfg', {}) });
+  // 2026-12-16: 받아쓰기를 gemini-transcribe-1로 한 번 옮긴다(그 뒤에 설정에서 다른 모델을 고르면 그대로 둠)
+  if (!store.get('mn_stt_t1', false)) {
+    store.set('mn_stt_t1', true);
+    if (/^gemini-(3\.8-flash|3\.5-transcribe)$/.test(cfg.sttModel)) { cfg.sttModel = 'gemini-transcribe-1'; store.set('mn_cfg', cfg); }
+  }
   // 저장된 모델 이름을 API 형식으로 ('Gemini-4-Neon' → 'gemini-4-neon')
   function fixModels(c) {
     const n = (m) => (window.Gemini?.normModel ? window.Gemini.normModel(m) : String(m || '').trim());
@@ -192,11 +200,34 @@
     }
     return bestScore >= 12 ? [prevCut, next.slice(best).trimStart()] : [prev, next];
   }
+  // 실시간 녹음 조각은 앞 조각 끝 몇 초를 머리에 붙여 보냈다(LEAD_SEC). 겹친 낱말이 앞 조각 끝과 맞으면
+  // 앞 조각의 끊긴 끝 낱말은 버리고, 뒷 조각에서 겹친 부분 앞(잘려 시작한 낱말)도 버려 한 번만 남긴다. 못 맞추면 그대로 둔다(빠지는 것보다 겹치는 게 나음).
+  function joinLead(prev, next) {
+    const pw = prev.split(/\s+/).filter(Boolean), nw = next.split(/\s+/).filter(Boolean);
+    const P = Math.max(0, pw.length - 12);
+    let best = null;
+    for (let i = 0; i < Math.min(4, nw.length); i++) {
+      for (let L = Math.min(10, nw.length - i); L >= 1; L--) {
+        const h = nrm(nw.slice(i, i + L).join(''));
+        if (h.length < 3 || (best && h.length <= best.n)) continue;
+        for (let j = pw.length - L; j >= P; j--) {
+          if (j + L < pw.length - 2) break; // 앞 조각의 끝(잘린 낱말 두 개까지)에서만 찾는다
+          if (nrm(pw.slice(j, j + L).join('')) === h) { best = { i, j, n: h.length }; break; }
+        }
+      }
+    }
+    if (best) return [pw.slice(0, best.j).join(' '), nw.slice(best.i).join(' ')];
+    // 앞 조각 끝 낱말이 잘려 들어온 경우('승리' → 뒷 조각 '승리합니다')
+    const last = nrm(pw[pw.length - 1] || '');
+    const k = last.length >= 2 ? nw.slice(0, 3).findIndex((w) => nrm(w).length > last.length && nrm(w).startsWith(last)) : -1;
+    return k >= 0 ? [pw.slice(0, -1).join(' '), nw.slice(k).join(' ')] : [prev, next];
+  }
   const transcriptText = () => {
     const segs = S.segments.filter((s) => (s.status === 'done' || s.status === 'gap') && s.text);
     const out = segs.map((s) => s.text);
     for (let k = 1; k < segs.length; k++) {
       const a = segs[k - 1];
+      if (segs[k].lead && segs[k].i === a.i + 1 && a.status === 'done') { [out[k - 1], out[k]] = joinLead(out[k - 1], out[k]); continue; }
       if (!a.ov || Math.abs(a.t + a.len - segs[k].t) > 1) continue; // 겹쳐 보낸 이웃 구간만
       [out[k - 1], out[k]] = joinOverlap(out[k - 1], out[k]);
     }
@@ -210,7 +241,7 @@
       const waiting = s.waitUntil && s.waitUntil > Date.now() ? ` (한도 초과, ${Math.ceil((s.waitUntil - Date.now()) / 1000)}초 뒤 다시)` : '';
       const label = s.status === 'pending' ? (s.active ? `받아쓰는 중…${waiting}` : '대기 중') : s.status === 'failed' ? `인식 실패${s.err ? ` · ${esc(s.err)}` : ''}` : '';
       const retry = s.status === 'failed' && (wavs.has(s.i) || fileJob) ? ` <button class="btn" data-retry="${s.i}">다시</button>` : '';
-      const cnt = s.status === 'done' && s.text ? ` · ${s.text.length}자` : '';
+      const cnt = s.status === 'done' && s.text ? ` · ${s.text.length}자${s.model ? ` · ${esc(s.model)}` : ''}` : '';
       return `<div class="seg ${s.status}"><div class="t">${fmt(s.t)}${cnt} ${label}${retry}</div>${esc(s.text || '')}</div>`;
     }).join('');
     updateProgress();
@@ -345,11 +376,13 @@
       try {
         await rateGate();
         if (stopFlag) { seg.status = 'failed'; seg.err = '중단했어요'; return; }
+        const info = {};
         seg.text = wav.remote
-          ? await Gemini.transcribeRange(cfg, wav.remote, wav.from, wav.to)
+          ? await Gemini.transcribeRange(cfg, wav.remote, wav.from, wav.to, info)
           : wav.blob
-            ? await Gemini.transcribe(cfg, wav.blob, '', { mime: wav.mime, approxSec: wav.sec })
-            : await Gemini.transcribe(cfg, wav, prevTail);
+            ? await Gemini.transcribe(cfg, wav.blob, '', { mime: wav.mime, approxSec: wav.sec, info })
+            : await Gemini.transcribe(cfg, wav, prevTail, { approxSec: seg.sec || 30, info });
+        seg.model = info.model || '';
         let raw = seg.text;
         seg.text = cleanStt(raw);
         // 실시간 녹음 구간이 비어 돌아오거나, 답에 지시문을 두고 고민한 글이 섞였으면(2026-11-29 2부) 짧은 지시로 한 번 더 묻는다
@@ -357,12 +390,12 @@
         if (blobOf && !wav.remote && !seg.retried && Learn.deliberating(raw)) {
           seg.retried = true;
           await rateGate();
-          try { const again = cleanStt(await Gemini.transcribePlain(cfg, blobOf, wav.mime || blobOf.type, wav.sec)); if (again) seg.text = again; } catch (e) {}
+          try { const i2 = {}; const again = cleanStt(await Gemini.transcribePlain(cfg, blobOf, wav.mime || blobOf.type, wav.sec || seg.sec, i2)); if (again) { seg.text = again; seg.model = i2.model || seg.model; } } catch (e) {}
         }
         if (!seg.text && wav instanceof Blob && !wav.remote && !seg.retried) {
           seg.retried = true;
           await rateGate();
-          try { const again = await Gemini.transcribePlain(cfg, wav); const c = cleanStt(again); if (c) seg.text = c; else raw = `${raw} / ${again}`; } catch (e) {}
+          try { const i2 = {}; const again = await Gemini.transcribePlain(cfg, wav, 'audio/wav', seg.sec || 30, i2); const c = cleanStt(again); if (c) { seg.text = c; seg.model = i2.model || seg.model; } else raw = `${raw} / ${again}`; } catch (e) {}
         }
         seg.raw = seg.text ? '' : String(raw || '').trim().slice(0, 200);
         seg.status = 'done'; seg.err = ''; if (wav instanceof Blob) lastWav = { blob: wav, t: seg.t }; wavs.delete(seg.i);
@@ -409,16 +442,22 @@
 
   function flushSegment(force) {
     if (!rec || !rec.len || !rec.rate) return;
-    const minLen = rec.rate * (force ? 2 : SEG_SEC);
+    const minLen = rec.rate * (force ? 2 : segSec());
     if (rec.len < minLen) { if (force) { rec.chunks = []; rec.len = 0; } return; }
-    const samples = downsample(rec.chunks, rec.rate);
-    const t = rec.segStart;
-    rec.chunks = []; rec.len = 0; rec.segStart = elapsedNow();
+    let samples = downsample(rec.chunks, rec.rate);
+    const t = rec.segStart, end = elapsedNow();
+    rec.chunks = []; rec.len = 0; rec.segStart = end;
     removeDc(samples);
+    // 앞 조각이 바로 이어지는 소리면(화면 꺼짐 등으로 끊기지 않았으면) 그 끝 몇 초를 앞에 붙인다. 전용 모델일 때만.
+    const tail = rec.tail; rec.tail = null;
+    const lead = Gemini.isTranscribeModel(cfg.sttModel) && tail && Math.abs(tail.end - t) < 1 && tail.seg === segCounter - 1 ? tail.samples : null;
+    if (Gemini.isTranscribeModel(cfg.sttModel)) rec.tail = { samples: samples.slice(-LEAD_SEC * TARGET_RATE), end };
     if (rms(samples) < 0.002) return; // 거의 무음이면 건너뜀
     if (!force && looksLikeNoise(samples)) { onNoiseOnly(t); return; }
+    if (lead) { const both = new Float32Array(lead.length + samples.length); both.set(lead); both.set(samples, lead.length); samples = both; }
     normalize(samples);
-    const seg = { i: segCounter++, t, status: 'pending', text: '' };
+    const seg = { i: segCounter++, t, status: 'pending', text: '', sec: Math.round(samples.length / TARGET_RATE), ...(lead ? { lead: LEAD_SEC } : {}) };
+    if (rec.tail) rec.tail.seg = seg.i;
     wavs.set(seg.i, encodeWav(samples));
     S.segments.push(seg);
     renderSegments();
@@ -462,7 +501,7 @@
       showLevel($('recMeter'), mono);
       rec.chunks.push(mono);
       rec.len += e.inputBuffer.length;
-      if (rec.len >= ctx.sampleRate * SEG_SEC) flushSegment(false);
+      if (rec.len >= ctx.sampleRate * segSec()) flushSegment(false);
     };
     src.connect(proc); proc.connect(ctx.destination);
     stream.getAudioTracks().forEach((t) => {

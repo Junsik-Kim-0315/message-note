@@ -369,7 +369,7 @@
   // 최종 정리(설교 노트·정리본 후보)에 쓸 모델: 따로 고르지 않았으면 정리·분석 모델
   const docModel = (cfg) => normModel(cfg.docModel) || normModel(cfg.anaModel) || DEFAULT_MODEL;
 
-  // ---------- 받아쓰기 전용 모델 (gemini-3.5-transcribe) ----------
+  // ---------- 받아쓰기 전용 모델 (gemini-transcribe-1, 이전 세대 gemini-3.5-transcribe) ----------
   // generateContent가 아니라 Interactions API를 쓰고, 지시문 대신 언어·모드·맞춤 용어 목록을 받는다.
   // 공식 예시는 Files API로 올린 소리 파일만 보여 주므로 조각마다 파일로 올린 뒤 받아쓴다.
   const isTranscribeModel = (model) => /transcribe/i.test(String(model || ''));
@@ -397,6 +397,8 @@
   async function transcribeDedicated(cfg, blob, mime, approxSec) {
     const file = blob instanceof File ? blob : new File([blob], `seg.${/mpeg|mp3/.test(mime) ? 'mp3' : 'wav'}`, { type: mime });
     const ref = await uploadFile(cfg, file);
+    // 받아쓰고 나면 올린 조각 파일은 지운다(실패해도 이틀 뒤 저절로 지워지니 기다리지 않음)
+    const drop = () => { if (ref.name) fetch(`${API}/v1beta/${ref.name}`, { method: 'DELETE', headers: { 'x-goog-api-key': cfg.key } }).catch(() => {}); };
     const body = {
       model: normModel(cfg.sttModel),
       input: [{ type: 'audio', uri: ref.uri, mime_type: ref.mime }],
@@ -440,19 +442,21 @@
       if (stopped) throw cancelErr();
       if (e.name === 'AbortError') { const t = new Error(`Gemini 응답이 너무 오래 걸려요 (${Math.round(timeoutMs / 1000)}초 넘음).`); t.status = 'timeout'; throw t; }
       throw e;
-    } finally { clearTimeout(timer); inflight.delete(ctrl); }
+    } finally { clearTimeout(timer); inflight.delete(ctrl); drop(); }
   }
   // 전용 모델이 요청 형식 등으로 거절하면(400·404) 그 구간은 범용 모델로 받아쓴다. 한도(429)·시간 초과는 앱의 재시도에 맡긴다.
-  async function viaDedicated(cfg, blob, mime, approxSec, fallback) {
-    try { return await transcribeDedicated(cfg, blob, mime, approxSec); } catch (e) {
+  async function viaDedicated(cfg, blob, mime, approxSec, fallback, info) {
+    try { const text = await transcribeDedicated(cfg, blob, mime, approxSec); if (info) info.model = normModel(cfg.sttModel); return text; } catch (e) {
       if (isCancel(e) || !(e.status >= 400 && e.status < 500 && e.status !== 429)) throw e;
       Debug.log('gemini-error', { label: 'stt-transcribe', status: 'fallback', message: String(e.message || '').slice(0, 300) });
       return fallback();
     }
   }
 
-  async function transcribe(cfg, blob, prevTail, { mime = 'audio/wav', approxSec = 30 } = {}) {
-    if (isTranscribeModel(cfg.sttModel)) return viaDedicated(cfg, blob, mime, approxSec, () => transcribe({ ...cfg, sttModel: sttFallback(cfg) }, blob, prevTail, { mime, approxSec }));
+  // info를 주면 실제로 받아쓴 모델 이름을 info.model에 적는다(전용 모델이 거절해 범용 모델로 넘어갔는지 보이려고)
+  async function transcribe(cfg, blob, prevTail, { mime = 'audio/wav', approxSec = 30, info } = {}) {
+    if (isTranscribeModel(cfg.sttModel)) return viaDedicated(cfg, blob, mime, approxSec, () => transcribe({ ...cfg, sttModel: sttFallback(cfg) }, blob, prevTail, { mime, approxSec, info }), info);
+    if (info) info.model = normModel(cfg.sttModel);
     const len = approxSec >= 60 ? `약 ${Math.round(approxSec / 60)}분` : `약 ${approxSec}초`;
     const prompt = `이 오디오는 한국 교회 현장 예배 녹음의 ${len} 구간입니다.
 들리는 말을 한국어로 처음부터 끝까지 빠짐없이 그대로 받아쓰세요. 요약하거나 줄이지 마세요.
@@ -471,8 +475,9 @@ ${window.MN_TERMS ? `- 이전에 자주 잘못 받아쓴 말(잘못→바름): $
   }
 
   // 첫 받아쓰기가 '(없음)'이나 '(찬양)'처럼 비어 돌아왔을 때 다시 묻는 짧은 지시
-  async function transcribePlain(cfg, blob, mime = 'audio/wav', approxSec = 30) {
+  async function transcribePlain(cfg, blob, mime = 'audio/wav', approxSec = 30, info) {
     if (isTranscribeModel(cfg.sttModel)) cfg = { ...cfg, sttModel: sttFallback(cfg) }; // 다시 묻는 건 지시문이 있는 범용 모델로
+    if (info) info.model = normModel(cfg.sttModel);
     const len = approxSec >= 60 ? `약 ${Math.round(approxSec / 60)}분` : `약 ${approxSec}초`;
     const prompt = `이 오디오(${len})에서 들리는 한국어 말을 처음부터 끝까지 그대로 받아쓰세요. 찬양 가사도 들리면 받아쓰세요.
 중국어·일본어 등 외국어 부분은 빼고 한국어만 쓰세요. 배경 음악이 깔려 있어도 말소리는 받아쓰세요.
@@ -520,12 +525,13 @@ ${window.MN_TERMS ? `- 이전에 자주 잘못 받아쓴 말(잘못→바름): $
       if (r.ok) f = await r.json();
     }
     if (f.state && f.state !== 'ACTIVE') throw new Error('Gemini가 녹음 파일을 처리하지 못했어요.');
-    return { uri: f.uri, mime: f.mimeType || mime };
+    return { uri: f.uri, mime: f.mimeType || mime, name: f.name };
   }
 
   const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  async function transcribeRange(cfg, ref, from, to) {
+  async function transcribeRange(cfg, ref, from, to, info) {
     if (isTranscribeModel(cfg.sttModel)) cfg = { ...cfg, sttModel: sttFallback(cfg) }; // 전용 모델은 구간을 지정할 수 없어 범용 모델로
+    if (info) info.model = normModel(cfg.sttModel);
     const prompt = `이 오디오는 한국 교회 현장 예배 전체 녹음입니다. 그중 ${mmss(from)}부터 ${mmss(to)}까지 구간만 들리는 말을 한국어로 그대로 받아쓰세요.
 - 이 구간 밖의 내용은 절대 쓰지 마세요.
 - 성경 책 이름, 장·절, 교회 용어(은혜, 성령, 언약 등)는 바른 표기로 쓰세요.
@@ -1246,5 +1252,5 @@ ${JSON.stringify(src, null, 1)}`;
     return call(cfg, cfg.anaModel, [{ text: '“확인”이라고만 답하세요.' }], { temperature: 0, timeoutMs: 30000 });
   }
 
-  window.Gemini = { normModel, cancelAll, resume, isCancel, transcribe, transcribePlain, transcribeRange, uploadFile, liveSummary, finalDoc, paragraph, checkDoc, pickRef, refClauses, ping };
+  window.Gemini = { normModel, isTranscribeModel, cancelAll, resume, isCancel, transcribe, transcribePlain, transcribeRange, uploadFile, liveSummary, finalDoc, paragraph, checkDoc, pickRef, refClauses, ping };
 })();
