@@ -1233,7 +1233,11 @@
     }
     return pdfCache;
   }
-  const pdfName = () => `${S.final.date}_${(S.final.title || '말씀').replace(/[\\/:*?"<>|]+/g, ' ')}.pdf`;
+  // 날짜_예배 이름_제목.pdf (드라이브에 올리는 이름과 같은 순서, 예배 이름이 없으면 뺀다)
+  const pdfName = () => {
+    const safe = (x) => String(x || '').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    return `${[S.final.date, safe(S.final.service_type), safe(S.final.title) || '말씀'].filter(Boolean).join('_')}.pdf`;
+  };
 
   $('btnFinal').addEventListener('click', makeFinal);
 
