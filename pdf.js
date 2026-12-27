@@ -68,13 +68,15 @@
     return page;
   }
 
-  async function ensureFonts() {
+  // 한글 웹글꼴은 글자 묶음별로 나뉘어 있어, 이 정리본에 쓰인 글자로 불러야 재는 동안 다른 글꼴로 바뀌지 않는다
+  async function ensureFonts(d) {
+    const text = [...new Set(`가${JSON.stringify(d)}`)].join('');
     try {
       await Promise.all([
-        document.fonts.load('400 15px "Noto Serif KR"', '가'),
-        document.fonts.load('700 15px "Noto Serif KR"', '가'),
-        document.fonts.load('700 15px "Noto Sans KR"', '가'),
-        document.fonts.load('900 15px "Noto Sans KR"', '가'),
+        document.fonts.load('400 15px "Noto Serif KR"', text),
+        document.fonts.load('700 15px "Noto Serif KR"', text),
+        document.fonts.load('700 15px "Noto Sans KR"', text),
+        document.fonts.load('900 15px "Noto Sans KR"', text),
       ]);
       await document.fonts.ready;
     } catch (e) { /* 글꼴을 못 받아도 기본 글꼴로 진행 */ }
@@ -194,7 +196,17 @@
   const DROPS = [[], ['terms'], ['terms', 'questions2'], ['terms', 'questions2', 'context'],
     ['terms', 'questions', 'context', 'theology'], ['terms', 'questions', 'context', 'theology', 'tags', 'summary']];
   async function layout(d, stage) {
-    await ensureFonts();
+    const pages = await fitPages(d, stage);
+    // 배치가 이상할 때 원인을 알 수 있게 남긴다. 문단 높이가 글자 크기 × 1.7의 배수가 아니면 브라우저가 글자를 키운 것
+    const text = (el) => el.textContent.replace(/\s+/g, '').length;
+    const all = document.createElement('div');
+    all.innerHTML = buildBlocks(d).join('');
+    window.MNDebug?.log('pdf-layout', { size: pages[0].style.fontSize, chars: pages.map((x) => text(x.querySelector('.content'))), allChars: text(all),
+      paraHeights: [...pages[0].querySelectorAll('.content > p')].slice(0, 3).map((x) => Math.round(x.getBoundingClientRect().height * 10) / 10) });
+    return pages;
+  }
+  async function fitPages(d, stage) {
+    await ensureFonts(d);
     let pages;
     for (const s of ONE_PAGE_SIZES) if ((pages = render(d, [], s, 1, stage))) return pages;
     for (const drop of DROPS.slice(0, 5)) { // 요약·태그를 빼는 마지막 단계는 문장 덜어 내기 뒤로 미룬다

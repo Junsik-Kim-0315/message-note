@@ -157,6 +157,9 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
   width: 794px; height: 1123px; background: #fff; color: #1d1d1b;
   padding: 44px 50px 40px; position: relative; overflow: hidden;
   font-family: "Noto Serif KR", serif; font-size: 14px; line-height: 1.7;
+  /* 아이폰 Safari는 화면보다 넓은 글을 저절로 키운다(글자 자동 확대). 그러면 장 나누기만 큰 글자로 재고
+     PDF는 원래 크기로 그려져, 장이 절반만 차고 문장이 잘려 나간다(2026-12-27) → 끈다 */
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 .page .content { height: 100%; overflow: hidden; }
 .page .content > :first-child { margin-top: 0; }
