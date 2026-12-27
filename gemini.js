@@ -28,6 +28,10 @@
     log(type, data) {
       const e = { t: new Date().toISOString(), type, ...data };
       if (this.cur) this.cur.steps.push(e);
+      else if (type === 'pdf-layout' && this.runs[0]) { // PDF는 정리가 끝난 뒤 그려지니 마지막 정리 기록에 붙인다(다시 그리면 바꿔 넣기)
+        const run = this.runs[0];
+        run.steps = run.steps.filter((x) => x.type !== type).concat(e);
+      }
       if (/error/.test(type)) { this.errors.unshift(e); this.errors = this.errors.slice(0, 30); }
       this.save();
     },
