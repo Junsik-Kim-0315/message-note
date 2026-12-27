@@ -9,7 +9,7 @@
     return items.length ? `<${tag}>${items.map((x) => `<li>${mark(x)}</li>`).join('')}</${tag}>` : '';
   };
 
-  // 한 장에 담을 블록들. drop에 든 항목은 넣지 않는다 (넘칠 때 덜 중요한 것부터 뺌)
+  // 정리본에 담을 블록들. drop에 든 항목은 넣지 않는다 (넘칠 때 덜 중요한 것부터 뺌)
   function buildBlocks(d, drop = new Set()) {
     const b = [];
     const meta = [
@@ -111,57 +111,110 @@
     });
   }
 
-  // A4 한 장에 맞춘다: 글자를 조금씩 줄이고, 그래도 넘치면 덜 중요한 항목부터 뺀다
+  // 넘친 문단을 줄 단위로 나눈다. 앞쪽은 그대로 두고 다음 장으로 넘길 뒷부분을 돌려준다(두 줄 미만으로 쪼개지면 나누지 않음)
+  function splitParagraph(p, limit) {
+    const lh = parseFloat(getComputedStyle(p).lineHeight);
+    const box = p.getBoundingClientRect();
+    const total = Math.round(box.height / lh);
+    let fit = Math.min(Math.floor((limit - box.top + 1) / lh), total - 2);
+    if (!(fit >= 2)) return null;
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let n;
+    while ((n = walker.nextNode())) {
+      for (const m of n.textContent.matchAll(/\S+/g)) {
+        range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
+        const r = range.getBoundingClientRect();
+        if (Math.floor(((r.top + r.bottom) / 2 - box.top) / lh) < fit) continue;
+        range.setStart(n, m.index); range.setEnd(p, p.childNodes.length);
+        const rest = p.cloneNode(false);
+        rest.appendChild(range.extractContents());
+        return rest;
+      }
+    }
+    return null;
+  }
+
+  // 넘친 목록은 항목 단위로 다음 장에 넘긴다
+  function splitList(list, limit) {
+    const items = [...list.children];
+    const k = items.findIndex((li) => li.getBoundingClientRect().bottom > limit + 1);
+    if (k < 1) return null;
+    const rest = list.cloneNode(false);
+    if (list.tagName === 'OL') rest.start = k + 1;
+    items.slice(k).forEach((li) => rest.appendChild(li));
+    return rest;
+  }
+
+  // 블록을 차례로 채우고 넘치면 다음 장으로 잇는다. max장을 넘으면 null
+  function render(d, drop, size, max, stage) {
+    stage.innerHTML = '';
+    const foot = `${d.date || ''} ${d.title || ''}`.trim();
+    const pages = [];
+    let content, limit;
+    const open = () => {
+      const page = newPage(stage, foot);
+      page.style.fontSize = `${size}px`;
+      pages.push(page);
+      content = page.querySelector('.content');
+      limit = content.getBoundingClientRect().bottom;
+    };
+    const over = (el) => el.getBoundingClientRect().bottom > limit + 1;
+    open();
+    const tmp = document.createElement('div');
+    tmp.innerHTML = buildBlocks(d, new Set(drop)).join('');
+    splitMarks(tmp);
+    const queue = [...tmp.children];
+    while (queue.length) {
+      const el = queue.shift();
+      content.appendChild(el);
+      if (!over(el)) continue;
+      const rest = el.tagName === 'P' ? splitParagraph(el, limit) : /^[UO]L$/.test(el.tagName) ? splitList(el, limit) : null;
+      if (rest) queue.unshift(rest);
+      else if (content.children.length > 1) {
+        // 통째로 넘긴다. 바로 앞 제목만 장 끝에 홀로 남지 않게 함께 넘긴다
+        const move = [el];
+        while (/^H[23]$/.test(move[0].previousElementSibling?.tagName || '') && move[0].previousElementSibling !== content.firstElementChild) move.unshift(move[0].previousElementSibling);
+        move.forEach((x) => x.remove());
+        queue.unshift(...move);
+      } else continue; // 한 장보다 큰 블록 하나: 더 나눌 수 없다
+      if (pages.length >= max) return null;
+      open();
+    }
+    if (pages.length > 1) pages.forEach((p, i) => p.querySelector('.pn').prepend(`${i + 1}/${pages.length} · `));
+    return pages;
+  }
+
+  // 최대 A4 두 장. 내용이 끝나는 데서 그대로 끝내고, 빈 곳을 채우려고 글자나 간격을 키우지 않는다.
+  // 한 장에 거의 들어가면 글자를 조금만 줄여 한 장으로(몇 줄만 둘째 장으로 넘어가지 않게), 아니면 보통 크기로 둘째 장에 잇는다.
+  // 두 장도 넘치면 글자를 줄이고, 그래도 넘치면 덜 중요한 항목부터 뺀다.
+  const MAX_PAGES = 2;
   const SIZES = [14, 13.5, 13, 12.5, 12, 11.5, 11];
+  const ONE_PAGE_SIZES = SIZES.slice(0, 3);
   const DROPS = [[], ['terms'], ['terms', 'questions2'], ['terms', 'questions2', 'context'],
     ['terms', 'questions', 'context', 'theology'], ['terms', 'questions', 'context', 'theology', 'tags', 'summary']];
   async function layout(d, stage) {
     await ensureFonts();
-    const foot = `${d.date || ''} ${d.title || ''}`.trim();
+    let pages;
+    for (const s of ONE_PAGE_SIZES) if ((pages = render(d, [], s, 1, stage))) return pages;
     for (const drop of DROPS.slice(0, 5)) { // 요약·태그를 빼는 마지막 단계는 문장 덜어 내기 뒤로 미룬다
-      stage.innerHTML = '';
-      const page = newPage(stage, foot);
-      const content = page.querySelector('.content');
-      const tmp = document.createElement('div');
-      tmp.innerHTML = buildBlocks(d, new Set(drop)).join('');
-      splitMarks(tmp);
-      [...tmp.childNodes].forEach((n) => content.appendChild(n));
-      for (const s of SIZES) {
-        page.style.fontSize = `${s}px`;
-        if (content.scrollHeight <= content.clientHeight + 1) return [page];
-      }
+      for (const s of SIZES) if ((pages = render(d, drop, s, MAX_PAGES, stage))) return pages;
     }
     // 그래도 넘치면 가장 긴 문단의 마지막 문장부터 덜어 낸다(정리본 원본은 그대로 두고 그리기용 사본만)
+    const small = SIZES[SIZES.length - 1];
     const c = JSON.parse(JSON.stringify(d));
-    const last = new Set(DROPS[4]);
     const paraLists = () => [c.intro, ...(c.body || []).map((b) => b.paragraphs), c.conclusion].filter(Array.isArray);
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 80; i++) {
       let best = null, bi = -1, len = 0;
       paraLists().forEach((list) => list.forEach((t, j) => { if (String(t).length > len) { len = String(t).length; best = list; bi = j; } }));
       if (!best) break;
       const sents = String(best[bi]).split(/(?<=[.!?。]\]{0,2})\s+/);
       if (sents.length < 2) break;
       sents.pop(); best[bi] = sents.join(' ');
-      stage.innerHTML = '';
-      const page = newPage(stage, foot);
-      const content = page.querySelector('.content');
-      const tmp = document.createElement('div');
-      tmp.innerHTML = buildBlocks(c, last).join('');
-      splitMarks(tmp);
-      [...tmp.childNodes].forEach((nd) => content.appendChild(nd));
-      page.style.fontSize = `${SIZES[SIZES.length - 1]}px`;
-      if (content.scrollHeight <= content.clientHeight + 1) return [page];
+      if ((pages = render(c, DROPS[4], small, MAX_PAGES, stage))) return pages;
     }
-    // 마지막 수단: 요약·태그까지 빼고 가장 작은 글자로
-    stage.innerHTML = '';
-    const page = newPage(stage, foot);
-    const content = page.querySelector('.content');
-    const tmp = document.createElement('div');
-    tmp.innerHTML = buildBlocks(c, new Set(DROPS[5])).join('');
-    splitMarks(tmp);
-    [...tmp.childNodes].forEach((nd) => content.appendChild(nd));
-    page.style.fontSize = `${SIZES[SIZES.length - 1]}px`;
-    return [page];
+    // 마지막 수단: 요약·태그까지 빼고 가장 작은 글자로. 여기서도 넘치면 내용을 잘라 버리지 않고 장을 잇는다
+    return render(c, DROPS[5], small, Infinity, stage);
   }
 
   async function toPdfBlob(d, stage) {
