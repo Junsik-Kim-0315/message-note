@@ -151,7 +151,7 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 /* PDF 렌더 영역 (화면 밖) */
 #pdfStage { position: fixed; left: -10000px; top: 0; }
 
-/* ---------- PDF 페이지 (항상 밝은 종이, A4 한 장) ---------- */
+/* ---------- PDF 페이지 (항상 밝은 종이, A4 최대 두 장) ---------- */
 /* 모든 크기를 em으로 두고 .page의 font-size 하나로 전체를 줄였다 늘렸다 한다 */
 .page {
   width: 794px; height: 1123px; background: #fff; color: #1d1d1b;
@@ -159,6 +159,7 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
   font-family: "Noto Serif KR", serif; font-size: 14px; line-height: 1.7;
 }
 .page .content { height: 100%; overflow: hidden; }
+.page .content > :first-child { margin-top: 0; }
 .page .foot { position: absolute; left: 50px; right: 50px; bottom: 16px; font-family: "Noto Sans KR", sans-serif; font-size: 10px; color: #8a8984; display: flex; justify-content: space-between; }
 .page .m-g { background: #bff0c8; color: #0f3d22; }
 .page .m-r { background: #ffc9c4; color: #8f1d14; }

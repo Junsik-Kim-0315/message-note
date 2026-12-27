@@ -560,7 +560,7 @@ ${transcript}`;
 
   // 최종 정리는 두 단계로 한다.
   // 1단계: 예배 전체 받아쓰기에서 설교 부분을 찾아 처음부터 끝까지 흐름을 빠짐없이 상세 노트로 뽑는다.
-  // 2단계: 그 노트를 A4 한 장 분량으로 압축하고 색깔 표시를 넣는다.
+  // 2단계: 그 노트를 최대 A4 두 장 분량으로 정리하고(억지로 채우지 않음) 색깔 표시를 넣는다.
   // (한 번에 하면 긴 받아쓰기에서 마지막 부분만 붙잡아 정리하는 문제가 있었다)
   const infoLine = (meta) => `설교 정보: 날짜 ${meta.date} / 예배 ${meta.service_type || ''} / 설교자 ${meta.preacher || '미상'} / 사용자가 적은 제목 ${meta.title || '(없음, 추정할 것)'} / 사용자가 적은 본문 말씀 ${meta.scripture || '(없음, 추정할 것)'}`;
 
@@ -775,6 +775,9 @@ ${transcript}`;
     if (doc.perspectives) for (const k of Object.keys(doc.perspectives)) doc.perspectives[k] = A(doc.perspectives[k]);
     return n;
   }
+  // 두 장 한도: pdf.js가 두 장에 13px 안팎으로 담는 본문 글자 수(실측 약 3,600자)에 맞춘 값. 하한은 두지 않는다
+  const GOAL_LEN = 3400; // 모델에게 주는 한도
+  const MAX_LEN = 3700; // 점검표가 넘쳤다고 보는 기준
   function checkDoc(doc, notes, theme, meta = {}) {
     setRelated(notes);
     const items = [];
@@ -888,7 +891,7 @@ ${transcript}`;
     if (pairs.length) {
       // 반대쪽을 바꿔 말해도(예: '로뎀나무 아래서 낙심한 엘리야처럼') 맥락이 같으면 담긴 것으로 본다: 글자 겹침 35% 이상, 또는 20% 이상이면서 핵심 낱말 2개 이상
       const missP = pairs.filter((x) => { const o = overlap(x.pair.against, whole); return !(o >= 0.35 || (o >= 0.2 && anchorHits(x.pair.against, whole) >= 2)); });
-      // 대지가 많은 설교는 한 장에 모든 짝을 다 넣기 어려워 4개 중 1개까지는 봐준다(핵심 단락의 짝은 반드시)
+      // 대지가 많은 설교는 모든 짝을 다 넣기 어려워 4개 중 1개까지는 봐준다(핵심 단락의 짝은 반드시)
       const missCore = missP.filter((x) => /핵심/.test(x.role || ''));
       const turn = /반면|그러나|하지만|못하|않|모르|빗나|대신|↔|막|깨뜨/;
       const withTurn = body.filter((b) => turn.test(window.Markup.strip((b.paragraphs || []).join(' ')))).length;
@@ -905,7 +908,7 @@ ${transcript}`;
       add('flow', '실제 흐름 (은혜 → 싸움 → 삶)', got.length === 3, `요약에 ${got.length}/3 (${fl.filter((k) => !got.includes(k)).map((k) => ({ grace: '받은 은혜', fight: '싸울 것', life: '그리하여 살 삶' })[k]).join('·') || '모두 있음'})`,
         `summary 3줄을 설교의 실제 흐름대로 쓰세요: ① ${f3.grace} ② ${f3.fight} ③ ${f3.life}`);
     }
-    // 10. 한 장 분량
+    // 10. 분량: 최대 두 장. 넘칠 때만 걸리고, 짧은 것은 문제로 보지 않는다(억지로 채우지 않기, 사용자 요청 2026-12-27)
     const len = window.Markup.strip([doc.stated_core, doc.one_line, ...(doc.summary || []), ...(doc.intro || []), ...body.flatMap((b) => [b.heading, ...(b.paragraphs || [])]), ...(doc.conclusion || [])].join('')).length;
     const longHead = body.filter((b) => String(b.heading || '').length > 28).length;
     // 말씀 내용이 아닌 것(농담·외모·인사·광고·분위기 환기, 설교자 행동 묘사)이 들어갔는지
@@ -917,8 +920,8 @@ ${transcript}`;
     const voice = noiseTxt.filter((t) => VOICE.test(window.Markup.strip(t)));
     add('voice', "'설교자는 ~라고 한다' 문장 없음", !voice.length, voice.length ? `${voice.length}곳` : '없음',
       "'설교자는 ~라고 일갈한다/강조한다/말한다'처럼 설교자를 주어로 전하는 문장을, 말씀 내용을 직접 서술하는 문장으로 고치세요(예: '하나님을 대적하는 죄는 언약으로 영적 싸움을 하지 않는 것이다').");
-    add('length', '한 장 분량', len <= 2000 && !longHead, `본문 ${len}자${longHead ? `, 긴 대지 제목 ${longHead}개` : ''}`,
-      `전체를 1,500~1,800자로 줄이고(덜 중요한 설명부터, 그리스도 쪽과 반대쪽 대조 짝·마귀를 깨뜨리는 선포는 줄이지 말고), 대지 제목은 15자 안팎으로 짧게 쓰세요. 통과한 항목의 핵심은 지키세요.`);
+    add('length', '두 장 이내 분량', len <= MAX_LEN && !longHead, `본문 ${len}자${longHead ? `, 긴 대지 제목 ${longHead}개` : ''}`,
+      `전체를 ${GOAL_LEN}자 이내로 줄이고(덜 중요한 설명부터, 그리스도 쪽과 반대쪽 대조 짝·마귀를 깨뜨리는 선포는 줄이지 말고), 대지 제목은 15자 안팎으로 짧게 쓰세요. 통과한 항목의 핵심은 지키세요.`);
     return items;
   }
 
@@ -948,7 +951,7 @@ ${transcript}`;
   // 필수 항목: 이게 빠졌을 때만 보충 라운드를 돌린다. 나머지(권장)는 점수에만 반영한다(사용자 승인 2026-11-29).
   const REQUIRED = new Set(['theme', 'christ', 'devil', 'stated', 'pair', 'numbered', 'length']);
   const missReq = (ck) => ck.filter((c) => !c.ok && REQUIRED.has(c.key));
-  // 점검표 점수: 통과 1점, 필수 항목은 1점 더, 한 장 분량은 무게 3(한 장을 넘기면 PDF가 깨지므로 다른 항목보다 중요)
+  // 점검표 점수: 통과 1점, 필수 항목은 1점 더, 분량은 무게 3(두 장을 넘기면 PDF에서 내용이 빠지므로 다른 항목보다 중요)
   const score = (ck) => ck.reduce((a, c) => a + (c.ok ? 1 + (REQUIRED.has(c.key) ? 1 : 0) + (c.key === 'length' ? 1 : 0) : 0), 0);
   // 보충본이 이미 통과했던 필수 항목을 빠뜨렸는가(그러면 점수가 높아도 받지 않는다)
   const lostReq = (before, after) => before.filter((c) => c.ok && REQUIRED.has(c.key)).filter((c) => !after.find((x) => x.key === c.key)?.ok);
@@ -973,7 +976,7 @@ ${transcript}`;
     const ok = res.filter((r) => r.status === 'fulfilled' && r.value && Array.isArray(r.value.body) && r.value.body.length).map((r) => r.value);
     if (!ok.length) { const bad = res.find((r) => r.status === 'rejected'); throw bad ? bad.reason : new Error('정리본을 만들지 못했어요. 다시 시도해 주세요.'); }
     const scored = ok.map((d) => { const ck = judge(d); return { d, ck, sc: score(ck), len: lenOf(ck) }; })
-      // 점수가 같으면 한 장 분량에 더 가까운 것
+      // 점수가 같으면 더 짧은 것(담은 내용이 같으면 늘려 쓰지 않은 쪽)
       // prefer가 있으면 그 조건(예: 줄이기에서 받아들일 수 있는 것)을 먼저 본다
       .sort((a, b) => (prefer ? (prefer(b.ck) ? 1 : 0) - (prefer(a.ck) ? 1 : 0) : 0) || b.sc - a.sc || a.len - b.len);
     Debug.log('best-of', { tag, tried: n, got: ok.length, scores: scored.map((x) => x.sc), picked: scored[0].sc });
@@ -1038,7 +1041,7 @@ ${transcript}`;
     };
     const judge = (d) => checkDoc(autofix(d), notes, theme, meta);
     // 지금 정리본 빨강에 담긴 마귀 관련 발언(노트 spiritual_warfare 중). 줄이거나 보충할 때 이것이 빠지면 '마귀 쪽' 필수 항목이 떨어져
-    // 줄인 결과가 버려지고 한 장을 넘긴 채 끝난다(2026-12-06 1부 로그: 6/10 → 5/10, 4/10으로 줄이기 2번 모두 버려짐) → 지킬 목록으로 넘긴다
+    // 줄인 결과가 버려지고 분량을 넘긴 채 끝난다(2026-12-06 1부 로그: 6/10 → 5/10, 4/10으로 줄이기 2번 모두 버려짐) → 지킬 목록으로 넘긴다
     const swKept = (d) => { const rt = norm(marksOf(d, 'r')); return (notes.spiritual_warfare || []).filter((x) => String(x).length >= 8 && overlap(x, rt) >= 0.3); };
     const keepRed = (d) => { const k = swKept(d); return k.length ? `\n빨강으로 담긴 아래 마귀 관련 발언(대적·선포)은 줄이더라도 빨강 표시와 함께 꼭 남기세요(문장을 짧게 다듬는 것은 괜찮음):\n${k.map((x) => `- ${x}`).join('\n')}\n` : ''; };
     // 정리본의 주인공: 노트의 중심 주제 → 가장 무거운 본문 핵심어 → 사용자가 적은 제목의 첫 말
@@ -1055,12 +1058,12 @@ ${transcript}`;
     // 그런 모델을 쓰거나 최근 15분 안에 한도에 걸렸으면 후보를 차례로 만든다(시간은 더 걸리지만 막히지 않음).
     const seqDrafts = docModel(cfg) !== (normModel(cfg.anaModel) || DEFAULT_MODEL) || recentRate();
     onStep?.(2, { sequential: seqDrafts });
-    const prompt = `당신은 한국 교회 설교를 깊이 있게 정리하는 편집자입니다. 아래는 한 편의 설교를 처음부터 끝까지 노트한 자료입니다. 이것을 A4 한 장짜리 정리본으로 만드세요.
+    const prompt = `당신은 한국 교회 설교를 깊이 있게 정리하는 편집자입니다. 아래는 한 편의 설교를 처음부터 끝까지 노트한 자료입니다. 이것을 최대 A4 두 장의 정리본으로 만드세요. 핵심과 흐름에 필요한 내용이 빠지지 않는 것이 먼저이고, 두 장은 채워야 할 목표가 아니라 넘지 말아야 할 한도입니다.
 ${infoLine(meta)}
 본문 말씀이 주어졌으면 그것을 주 본문으로 삼고(scripture_main에 '출애굽기 25:1-9'처럼 책 이름을 풀어 쓴 형태로), 그 본문의 내용과 문맥에 비추어 설교를 해석하세요.
 
-우선순위(위가 먼저, 한 장에 다 못 담으면 아래부터 줄이세요):
-0. 설교의 실제 흐름(노트의 flow3: 받은 은혜 → 싸워 이길 것 → 그리하여 살 삶)이 정리의 뼈대입니다. 제목과 실제 흐름이 떨어져 있으면(노트의 title_gap) 제목의 낱말보다 실제 흐름을 따르세요. summary 3줄은 이 세 흐름을 차례로 한 줄씩 씁니다. 노트의 sections에 나온 문제 진단과 해답이 정리본에서 빠지지 않게 하세요(특히 본론 중간 단락). '연결'·'보완' 단락의 예화·본문 해설은 그것이 핵심을 어떻게 잇거나 보완·설명하는지(노트의 link)를 한 문장으로 함께 써서 독자가 흐름을 따라갈 수 있게 하세요('보완'은 분량에 맞춰 짧게). 핵심과 전혀 이어지지 않는 '곁가지'만 빼세요.
+우선순위(위가 먼저, 두 장에 다 못 담으면 아래부터 줄이세요):
+0. 설교의 실제 흐름(노트의 flow3: 받은 은혜 → 싸워 이길 것 → 그리하여 살 삶)이 정리의 뼈대입니다. 제목과 실제 흐름이 떨어져 있으면(노트의 title_gap) 제목의 낱말보다 실제 흐름을 따르세요. summary 3줄은 이 세 흐름을 차례로 한 줄씩 씁니다. 노트의 sections에 나온 문제 진단과 해답이 정리본에서 빠지지 않게 하세요(특히 본론 중간 단락). '연결'·'보완' 단락의 예화·본문 해설은 그것이 핵심을 어떻게 잇거나 보완·설명하는지(노트의 link)를 한 문장으로 함께 써서 독자가 흐름을 따라갈 수 있게 하세요('보완'은 짧게). 핵심과 전혀 이어지지 않는 '곁가지'만 빼세요.
 - [필수] 핵심과 반대되는 내용이 설교에 나오면 반드시 넣으세요. 대지마다 대조를 짝으로: 그리스도 쪽(아는 자·붙잡은 자)을 말하는 대지에는 같은 대지 안에 설교자가 대조한 반대쪽(모르는 자·알려고 하지 않는 자·빗나간 자, 노트 sections의 pair.against)을 한두 문장으로 함께 쓰세요. 예: '창 3:15 사실의 가치를 아는 자는 즉각 찾아낸다. 반면 그 사실에서 빗나가 가치를 못 느끼는 교회는 철학·심리학·종교로 전락하고, 잃어버려도 뭘 잃었는지 모르고 산다.'
 0-1. 설교자가 직접 밝힌 핵심(노트의 stated_core)과 요점(stated_points)이 있으면 그것이 정답입니다. one_line은 stated_core를 살려 쓰고, stated_points는 대지나 summary에 그대로 드러내세요.
 1. 설교의 중심 주제「${theme}」가 정리본의 주인공입니다. 제목·one_line·summary 첫 줄에 들어가고, 대지마다 이 주제와 어떻게 이어지는지 내용으로 드러나야 합니다. 같은 긴 구절을 대지 제목마다 되풀이하지 말고, 대지 제목은 각 대지의 고유한 내용을 짧게(15자 안팎) 쓰세요. 노트의 theme_notes(중심 주제에 대한 설명·본문 해설·의미)는 줄이지 말고 담으세요. 다른 어떤 규칙도 이 주제의 비중을 줄이면 안 됩니다.
@@ -1098,7 +1101,9 @@ ${mustKeys.length ? `- 받아쓰기에 나온 다음 핵심어는 정리본에 �
  "key_terms": [{"term": "용어", "meaning": "설교에서의 의미"}],
  "questions": ["묵상·적용 질문 2~3개"]
 }
-분량(전체 1,400~1,800자): summary 3줄 / intro 2~3문장 / body 대지 3~5개(중심 주제·제목의 말을 풀려면 대지를 늘리세요), 대지마다 1문단 3~4문장 / conclusion 2문장 / key_terms 최대 3개.
+분량(전체 최대 ${GOAL_LEN}자, 최소 없음): summary 3줄 / intro 2~3문장 / body 대지 3~6개(중심 주제·제목의 말을 풀려면 대지를 늘리세요), 대지마다 1~2문단(설교에서 길게 다룬 대지는 설명·본문 해설·예화·대조를 빠짐없이, 짧게 다룬 대지는 3~4문장으로) / conclusion 2~3문장 / key_terms 최대 3개.
+- 노트의 sections·theme_notes·points·spiritual_warfare에 있는 핵심 내용을 분량 때문에 미리 빼지 마세요. 두 장을 넘칠 때만 우선순위 아래부터 줄이세요.
+- 반대로 분량을 채우려고 늘려 쓰지 마세요. 담을 내용을 다 담았으면 한 장이든 한 장 반이든 거기서 끝내세요. 같은 말을 바꿔 되풀이하기, 수식어 늘리기, 노트에 없는 일반론 덧붙이기는 잘못된 정리입니다.
 문장은 설교자의 말투를 살리되 간결한 문어체로 쓰고, '설교자는 ~라고 한다'처럼 설교자를 주어로 전하지 말고 말씀 내용을 직접 서술하세요.
 ${profileText ? `[이 설교자의 평소 설교 구조 — 대지 구분과 비중을 정할 때 참고]
 ${profileText}
@@ -1107,7 +1112,7 @@ ${profileText}
 [설교 노트]
 ${JSON.stringify(notes, null, 1)}`;
     // 정리본 후보를 여러 개 동시에 만들어 점검표 점수가 가장 높은 것으로 시작한다
-    const first = await bestOf(DRAFTS, (i) => call(cfg, docModel(cfg), [{ text: prompt }], { json: true, temperature: 0.3 + i * 0.15, thinking: 'high', timeoutMs: 360000, label: `doc(2단계 한 장 정리 ${i + 1}/${DRAFTS})` }),
+    const first = await bestOf(DRAFTS, (i) => call(cfg, docModel(cfg), [{ text: prompt }], { json: true, temperature: 0.3 + i * 0.15, thinking: 'high', timeoutMs: 360000, label: `doc(2단계 정리본 ${i + 1}/${DRAFTS})` }),
       judge, 'doc', { sequential: seqDrafts });
     // 점검표로 한꺼번에 검사하고, 필수 항목이 빠졌을 때만 보충한다(최대 2번, 나아지지 않으면 바로 멈춤). 이미 맞는 부분은 그대로 둔다.
     let out = first.d;
@@ -1121,12 +1126,12 @@ ${JSON.stringify(notes, null, 1)}`;
       try {
         const fixPrompt = `아래 설교 정리본(JSON)을 점검표로 검사했더니 다음 항목이 빠졌거나 약합니다.
 ${miss.map((c, i) => `${i + 1}. ${REQUIRED.has(c.key) ? '[필수] ' : ''}${c.label}: ${c.detail}\n   → ${c.fix}`).join('\n')}
-[필수] 항목을 먼저 채우세요. 나머지는 분량이 허락하는 만큼만 보충하세요.
+[필수] 항목을 먼저 채우고, 나머지도 두 장 한도 안에서 보충하세요. 빠진 내용만 더하고, 분량을 채우려고 늘려 쓰지는 마세요.
 
 이미 통과한 항목은 아래 기준을 계속 지켜야 합니다(보충하다가 이 항목이 빠지면 보충 결과는 버려집니다):
 ${check.filter((c) => c.ok && c.key !== 'length').map((c) => `- ${c.label}: 지금 상태 ${c.detail}`).join('\n') || '- 없음'}
 ${keepRed(out)}기존 문장·표시·예화를 지우거나 일반론으로 바꾸지 말고, 빠진 것만 보충하세요. 특히 summary 3줄의 흐름(받은 은혜 → 싸울 것 → 그리하여 살 삶), 마귀 쪽 대지와 빨강 표시, 대지 안의 대조 짝은 건드리지 마세요.
-전체 분량(1,400~1,800자)과 대지 제목 길이(15자 안팎)는 지키세요. 보충한 만큼 다른 문장을 줄이고, 한 장에 넘치면 여러 관점·용어 풀이·묵상 질문을 줄이세요. 같은 JSON 형식과 표시 문법으로, JSON 하나만 출력하세요.
+전체 분량은 ${GOAL_LEN}자를 넘지 않게, 대지 제목은 15자 안팎으로 지키세요. 한도 안이면 보충하느라 다른 문장을 줄이지 않아도 됩니다. 한도를 넘칠 때만 여러 관점·용어 풀이·묵상 질문을 줄이세요. 같은 JSON 형식과 표시 문법으로, JSON 하나만 출력하세요.
 ${MARK_RULES}
 
 [정리본]
@@ -1145,13 +1150,13 @@ ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, secti
         else break; // 나아지지 않으면 더 돌려도 시간만 든다
       } catch (e) { Debug.log('fix-error', { round: round + 1, message: e.message }); if (!/연결|network|load failed|fetch/i.test(e.message)) break; /* 연결 문제면 다음 라운드로 한 번 더, 그 밖의 실패는 지금 결과로 진행 */ }
     }
-    // 한 장을 넘으면 줄이기만 하는 단계를 한 번 더 한다(내용·표시는 그대로, 문장만 압축)
+    // 두 장을 넘으면 줄이기만 하는 단계를 한 번 더 한다(내용·표시는 그대로, 문장만 압축)
     if (check.some((c) => c.key === 'length' && !c.ok)) {
       onStep?.(3, { round: 'shorten', miss: 1 });
       try {
         const lenNow = check.find((c) => c.key === 'length').detail;
-        const shortPrompt = `아래 설교 정리본(JSON)이 한 장을 넘습니다(${lenNow}). 본문(intro·body·conclusion·summary·one_line)을 1,600~1,800자로 줄이세요.
-- 대지 수, 대지 제목, 표시([[g|…]] [[r|…]] [[t|…]] [[v|…]] [[y|…]]), 설교자가 직접 밝힌 핵심, 예화 이름, 그리스도와 마귀의 대조 짝은 그대로 두세요.
+        const shortPrompt = `아래 설교 정리본(JSON)이 분량 기준에 맞지 않습니다(${lenNow}). 본문(intro·body·conclusion·summary·one_line)이 ${GOAL_LEN}자를 넘으면 그 안으로만 줄이고(필요 이상으로 줄이지 마세요), 28자가 넘는 대지 제목은 15자 안팎으로 줄이세요.
+- 대지 수, 길지 않은 대지 제목, 표시([[g|…]] [[r|…]] [[t|…]] [[v|…]] [[y|…]]), 설교자가 직접 밝힌 핵심, 예화 이름, 그리스도와 마귀의 대조 짝은 그대로 두세요.
 - 같은 말을 되풀이한 문장, 긴 인용, 수식어를 줄이세요. 여러 관점·용어 풀이·묵상 질문도 짧게 하세요.
 - 새 내용은 넣지 마세요. 같은 JSON 형식으로, JSON 하나만 출력하세요.
 ${keepRed(out)}${MARK_RULES}
@@ -1159,7 +1164,7 @@ ${keepRed(out)}${MARK_RULES}
 [정리본]
 ${JSON.stringify(out, null, 1)}`;
         // 줄이기도 후보 2개를 만들어 점검표 점수가 높은 것을 본다(한 번에 하나만 만들면 마귀 쪽이 빠져 버려지는 일이 잦았다)
-        const sb = await bestOf(FIXES, (i) => call(cfg, cfg.anaModel, [{ text: shortPrompt }], { json: true, temperature: 0.2 + i * 0.2, thinking: 'medium', timeoutMs: 300000, label: `shorten(한 장으로 줄이기 ${i + 1})` }),
+        const sb = await bestOf(FIXES, (i) => call(cfg, cfg.anaModel, [{ text: shortPrompt }], { json: true, temperature: 0.2 + i * 0.2, thinking: 'medium', timeoutMs: 300000, label: `shorten(두 장 이내로 줄이기 ${i + 1})` }),
           judge, 'shorten', { sequential: recentRate(), prefer: (ck) => ck.find((c) => c.key === 'length')?.ok && !lostReq(check, ck).filter((c) => c.key !== 'length').length });
         const short = sb.d;
         if (short && Array.isArray(short.body) && short.body.length) {
