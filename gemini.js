@@ -774,9 +774,13 @@ ${transcript}`;
     // 먼저 마귀 쪽이 아닌 문장에 걸친 빨강을 벗기고(trimRed), 그다음 표시 밖에 남은 마귀 쪽 말을 빨강으로 감싼다(autoRed)
     const R = (s) => { if (typeof s !== 'string') return s; const [t] = window.Markup.trimRed(s); const [o, k] = window.Markup.autoRed(t); n += k; return window.Markup.trimRed(o)[0]; }; // 앱이 칠한 빨강도 한 번 더 구절로 다듬는다
     const A = (a) => (Array.isArray(a) ? a.map(R) : R(a));
-    doc.one_line = R(doc.one_line); doc.summary = A(doc.summary); doc.intro = A(doc.intro); doc.conclusion = A(doc.conclusion); doc.questions = A(doc.questions);
+    doc.one_line = R(doc.one_line); doc.summary = A(doc.summary); doc.intro = A(doc.intro); doc.conclusion = A(doc.conclusion);
     (doc.body || []).forEach((b) => { b.paragraphs = A(b.paragraphs); });
-    if (doc.perspectives) for (const k of Object.keys(doc.perspectives)) doc.perspectives[k] = A(doc.perspectives[k]);
+    // 여러 관점·핵심 용어 뜻·묵상 질문에는 색을 칠하지 않는다(사용자 요청 2026-12-27). 모델이 넣은 표시도 지워 점검표가 보이지 않는 색을 세지 않게 한다
+    const P = (a) => (Array.isArray(a) ? a.map(P) : typeof a === 'string' ? window.Markup.strip(a) : a);
+    doc.questions = P(doc.questions);
+    if (doc.perspectives) for (const k of Object.keys(doc.perspectives)) doc.perspectives[k] = P(doc.perspectives[k]);
+    (doc.key_terms || []).forEach((x) => { x.meaning = P(x.meaning); });
     return n;
   }
   // 두 장 한도: pdf.js가 두 장에 13px 안팎으로 담는 본문 글자 수(실측 약 3,600자)에 맞춘 값. 하한은 두지 않는다
@@ -1112,6 +1116,7 @@ ${mustKeys.length ? `- 받아쓰기에 나온 다음 핵심어는 정리본에 �
 ${profileText ? `[이 설교자의 평소 설교 구조 — 대지 구분과 비중을 정할 때 참고]
 ${profileText}
 ` : ''}${MARK_RULES}
+perspectives, key_terms, questions에는 색깔 표시를 넣지 말고 글자만 쓰세요. 표시 개수는 나머지 부분에서 채우세요.
 
 [설교 노트]
 ${JSON.stringify(notes, null, 1)}`;

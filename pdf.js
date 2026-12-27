@@ -44,18 +44,19 @@
     b.push(...paras(d.conclusion));
 
     const pv = d.perspectives || {};
-    const one = (x) => arr(x).join(' ');
+    // 여러 관점·핵심 용어 뜻·묵상 질문에는 색을 칠하지 않는다(예전 정리본에 든 표시도 여기서 지움)
+    const plain = (x) => esc(arr(x).join(' '));
     const pvItems = [
-      !drop.has('context') && pv.context && `<li><span class="lbl">문맥</span> ${mark(one(pv.context))}</li>`,
-      !drop.has('theology') && pv.theology && `<li><span class="lbl">신학</span> ${mark(one(pv.theology))}</li>`,
-      pv.application && `<li><span class="lbl">적용</span> ${mark(one(pv.application))}</li>`,
+      !drop.has('context') && pv.context && `<li><span class="lbl">문맥</span> ${plain(pv.context)}</li>`,
+      !drop.has('theology') && pv.theology && `<li><span class="lbl">신학</span> ${plain(pv.theology)}</li>`,
+      pv.application && `<li><span class="lbl">적용</span> ${plain(pv.application)}</li>`,
     ].filter(Boolean);
     if (pvItems.length) b.push(`<h2>여러 관점</h2><ul>${pvItems.join('')}</ul>`);
     if (!drop.has('terms') && arr(d.key_terms).length) {
-      b.push(`<p><span class="lbl">핵심 용어</span> ${arr(d.key_terms).map((t) => `<span class="m-t">${esc(t.term)}</span> ${mark(t.meaning)}`).join(' · ')}</p>`);
+      b.push(`<p><span class="lbl">핵심 용어</span> ${arr(d.key_terms).map((t) => `<span class="m-t">${esc(t.term)}</span> ${plain(t.meaning)}`).join(' · ')}</p>`);
     }
     if (!drop.has('questions') && arr(d.questions).length) {
-      b.push(`<h2>묵상 질문</h2>${bullets(drop.has('questions2') ? arr(d.questions).slice(0, 2) : d.questions, 'ol')}`);
+      b.push(`<h2>묵상 질문</h2>${bullets(drop.has('questions2') ? arr(d.questions).slice(0, 2).map(window.Markup.strip) : arr(d.questions).map(window.Markup.strip), 'ol')}`);
     }
     return b;
   }
