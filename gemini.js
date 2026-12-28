@@ -681,6 +681,95 @@ ${transcript}`;
     }
   }
 
+  // ---------- 설교 구조 파악과 오늘 설교의 핵심 고르기 ----------
+  // 노트는 서른 가지 항목을 한꺼번에 뽑느라 오래 말한 이야기(교회 역사·예화·목록)와 요지를 같은 무게로 담았고,
+  // 정리본은 그중 엉뚱한 것을 뼈대로 삼았다(2026-12-27 1부 '보여 주신 모양대로'가 한 번 스치고, 2부 '용서·종의 도리' 대신 '완전 복음'이 주인공).
+  // 그래서 받아쓰기 전체를 읽고 먼저 설교를 부분으로 나눠 각 부분이 무엇을 하는 말인지(본문 해석·예화·사례·적용…) 가린 뒤,
+  // 그 구조에서 '핵심이 무엇인가'를 판단하게 한다. 노트와 동시에 보내 시간은 거의 늘지 않는다.
+  const KINDS = ['본문 해석', '교리 설명', '성경 인물·사건', '예화', '사례·간증', '적용·권면', '선포·대적', '요지', '교회·시사 이야기', '인사·광고', '기도'];
+  async function coreOf(cfg, meta, transcript) {
+    const cands = (window.MN_CORE_CANDS || []).map((c) => `- (설교의 ${Math.round(c.at * 100)}% 지점) 「${c.text}」`).join('\n');
+    const reps = (window.MN_REPEATED || []).map(([w, c]) => `${w}(${c})`).join(', ');
+    const phr = (window.MN_PHRASES || []).map(([w, c]) => `${w}(${c})`).join(', ');
+    const prompt = `당신은 설교를 듣고 '오늘 설교자가 정말 하려던 말'을 가려내는 사람입니다. 아래 예배 받아쓰기 전체를 처음부터 끝까지 읽고 설교의 구조를 파악한 다음 핵심을 고르세요. 요약이나 노트가 아니라, 각 부분이 무엇을 하는 말이고 무엇이 핵심이며 무엇이 곁다리인지 해석하는 일입니다.
+${infoLine(meta)}
+
+1단계 — 구조(outline): 설교를 처음부터 끝까지 말의 성격이 바뀌는 곳에서 나누고(10~18부분, 중간과 끝을 건너뛰지 말 것), 부분마다 kind를 하나 고르세요.
+- 본문 해석: 주 본문이나 인용 구절의 뜻을 풀이함 / 교리 설명: 복음·구원·교회 같은 진리를 설명함 / 성경 인물·사건: 다른 성경 이야기를 끌어와 보여 줌
+- 예화: 비유나 일상 이야기로 빗대어 설명함 / 사례·간증: 설교자·교인·주변에서 실제 있었던 일 / 적용·권면: 듣는 사람에게 이렇게 하라고 함 / 선포·대적: 마귀를 꾸짖거나 말씀을 선포함
+- 요지: 하려던 말을 못 박음 / 교회·시사 이야기 / 인사·광고 / 기도
+예화·사례·성경 인물은 줄거리가 아니라 '그것으로 무엇을 말하려 했는가'를 point에 쓰세요. 보통 그 이야기의 바로 앞이나 뒤에 설교자가 그 뜻을 말합니다. 이야기 안에서 한 말(인물의 대사, 가정해서 한 말, 비꼬는 말)을 설교자의 주장으로 착각하지 마세요.
+한 이야기가 다른 이야기로 옮겨 갔다가 돌아오면, 돌아온 곳의 말이 원래 하려던 말입니다.
+
+2단계 — 핵심(points): 위 구조에서 여러 부분이 함께 받치고 있는 주장을 찾으세요. 본문 해석이 말하는 것, 예화·사례가 보여 주는 것, 적용이 요구하는 것이 한곳으로 모이는 지점이 핵심입니다.
+
+핵심을 가리는 기준(위가 더 무거움):
+1. 설교자가 요지를 못 박은 말: 본문 구절을 읽고 '그것이 오늘 명령/메시지다', '한마디로 말하면', '이게 오늘 메시지 전체', '~하라는 뜻이다', '~가 하나님의 뜻이다'라고 한 내용.
+2. 주 본문 구절에서 나온 말을 설교자가 여러 단락에 걸쳐 되풀이하며 풀이하고 적용한 것. 그 말을 설교자가 다른 말로 바꿔 설명했으면(= 무슨 뜻인지) 함께 적으세요.
+3. 제목의 말이 설교에서 실제로 뜻한 것. 제목에 여러 말이 있으면 그 말들이 하나로 이어지는 근거(왜 그렇게 살 수 있는가)를 찾으세요.
+4. 그 핵심대로 하는 사람과 하지 않는 사람의 대비, 각각에게 일어나는 일(예화·성경 인물은 이 대비를 보여 줄 때 핵심의 근거가 됩니다).
+5. 마무리 기도에서 다시 말한 것.
+핵심이 아닌 것: 길게 말했더라도 교회 역사·행사·인사 이야기, 시사·정치·부동산 이야기, 간증의 세부, 구절 나열. 설교자가 매주 하는 말(구호, 늘 쓰는 표현)도 오늘 본문과 엮어 새로 풀이하지 않았으면 핵심이 아닙니다. 방법을 나열한 목록(첫째·둘째…)은 그것이 무엇을 이루려는 방법인지가 더 큰 핵심이고, 목록은 그 아래에 둡니다.
+오래 말한 것과 중요한 것을 혼동하지 마세요.
+
+앱이 받아쓰기에서 찾은 단서(참고만 하고, 문맥으로 판단하세요):
+${cands ? `[요지를 못 박은 듯한 문장]\n${cands}\n` : ''}${reps ? `[많이 되풀이된 말] ${reps}\n` : ''}${phr ? `[되풀이된 구절] ${phr}\n` : ''}
+아래 JSON 하나만, 적힌 순서대로 출력하세요. start와 quote는 받아쓰기에 있는 말을 그대로 옮기세요(지어내면 버려집니다).
+{
+ "outline": [{"start": "이 부분이 시작되는 문장 원문(20~40자)", "kind": "${KINDS.join('|')}", "about": "무슨 이야기인지(10~25자)", "point": "이 부분으로 설교자가 말하려는 것 한 문장", "role": "핵심|뒷받침|곁다리"}],
+ "theme": "오늘 설교의 중심 주제어 하나(1~3낱말, 설교자가 쓴 말로)",
+ "sentence": "오늘 설교가 한 말을 한 문장으로(명령·근거·결과가 드러나게)",
+ "quote": "설교자가 요지를 가장 분명하게 밝힌 문장 원문(120자 안팎)",
+ "points": [{"key": "핵심 키워드(설교자의 말 그대로, 1~4낱말)", "means": "설교자가 푼 뜻(= 무슨 말인가) 한 줄", "claim": "이 핵심에 대해 설교자가 한 주장 한두 문장", "quote": "근거 문장 원문", "text": "이 핵심의 바탕이 된 본문 해석: 어느 구절의 어떤 말을 무슨 뜻으로 풀었는가(없으면 빈 문자열)", "shown": "이 핵심을 보여 준 예화·사례·성경 인물과 그것이 보여 주는 뜻(이야기 → 뜻, 없으면 빈 문자열)", "apply": "이 핵심에서 나온 적용·권면(없으면 빈 문자열)", "against": "반대쪽: 이렇게 하지 않는 사람과 그 결과(설교에 나온 것만, 없으면 빈 문자열)", "verse": "근거 구절(없으면 빈 문자열)", "same": ["설교에서 같은 뜻으로 쓴 말"]}],
+ "logic": "points가 서로 어떻게 이어지는지(왜 → 무엇을 → 그러면) 두세 문장",
+ "flow": {"grace": "하나님이 이미 해 주신 것", "fight": "무엇이 이 핵심을 막고, 어떻게 싸워 이기는가", "life": "그리하여 어떻게 사는가"},
+ "side": ["길게 말했지만 핵심이 아닌 이야기(정리본에서 대지로 세우지 말 것)"]
+}
+points는 중요한 순서로 5~7개이고, 예화나 사례 자체를 key로 삼지 마세요(그것이 보여 주는 뜻이 핵심입니다). flow는 points의 내용으로만 쓰세요.
+
+[받아쓰기 전체]
+${transcript}`;
+    return call(cfg, docModel(cfg), [{ text: prompt }], { json: true, temperature: 0.2, thinking: 'high', timeoutMs: longWait(300000, transcript, 4000, 600000), label: 'core(설교 구조·핵심)' });
+  }
+  // 근거 문장이 받아쓰기에 실제로 있는지: 여섯 글자 조각이 30% 이상 그대로 나오면 인정(오타·군말을 고친 인용은 통과, 지어낸 문장은 탈락)
+  function quoted(q, flat) {
+    const t = String(q || '').replace(/[^가-힣A-Za-z0-9]/g, '');
+    if (t.length < 8) return false;
+    let hit = 0, all = 0;
+    for (let i = 0; i + 6 <= t.length; i += 2) { all++; if (flat.includes(t.slice(i, i + 6))) hit++; }
+    return hit / all >= 0.3;
+  }
+  // 인용이 받아쓰기의 몇 % 지점에 있는가: 처음으로 그대로 나온 여섯 글자 조각의 자리(한 번만 나오는 조각을 먼저)
+  function whereIn(q, flat) {
+    const t = String(q).replace(/[^가-힣A-Za-z0-9]/g, '');
+    let first = -1;
+    for (let i = 0; i + 6 <= t.length; i++) {
+      const k = flat.indexOf(t.slice(i, i + 6));
+      if (k < 0) continue;
+      if (first < 0) first = k;
+      if (flat.indexOf(t.slice(i, i + 6), k + 1) < 0) { first = k; break; }
+    }
+    return Math.round((Math.max(0, first) / Math.max(1, flat.length)) * 100);
+  }
+  function tidyCorePoints(core, transcript) {
+    if (!core || typeof core !== 'object' || !Array.isArray(core.points)) return null;
+    const flat = String(transcript || '').replace(/[^가-힣A-Za-z0-9]/g, '');
+    const points = core.points.filter((p) => p && p.key && p.claim && quoted(p.quote, flat)).slice(0, 7);
+    if (points.length < 2) return null;
+    // 부분 나누기도 시작 문장이 받아쓰기에 있는 것만 남긴다. 위치(0~100%)는 앱이 직접 찾아 순서를 바로잡는다.
+    const outline = (Array.isArray(core.outline) ? core.outline : []).filter((o) => o && o.point && quoted(o.start, flat))
+      .map((o) => ({ ...o, at: whereIn(o.start, flat) })).sort((a, b) => a.at - b.at);
+    return { ...core, points, outline, quote: quoted(core.quote, flat) ? core.quote : '', side: Array.isArray(core.side) ? core.side : [] };
+  }
+  const coreText = (core) => (core ? `[오늘 설교의 핵심 — 정리본의 뼈대]
+한 문장: ${core.sentence || ''}
+이어지는 논리: ${core.logic || ''}
+${core.points.map((p, i) => `${i + 1}. 「${p.key}」${p.means ? ` (= ${p.means})` : ''}: ${p.claim}${p.against ? ` ↔ 반대쪽: ${p.against}` : ''}${p.verse ? ` (${p.verse})` : ''}${p.text ? `\n   본문 해석: ${p.text}` : ''}${p.shown ? `\n   예화·사례가 보여 준 것: ${p.shown}` : ''}${p.apply ? `\n   적용: ${p.apply}` : ''}\n   근거 원문: ${p.quote}`).join('\n')}
+${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교의 몇 % 지점):\n${core.outline.map((o) => `- ${o.at}% [${o.kind}${o.role ? `·${o.role}` : ''}] ${o.about || ''}: ${o.point}`).join('\n')}\n` : ''}${core.side.length ? `곁다리(대지로 세우지 말고, 핵심을 설명할 때만 한 구절로): ${core.side.join(' / ')}\n` : ''}` : '');
+  // 핵심 하나가 정리본에 담겼는가: 키워드(또는 같은 뜻으로 쓴 말)가 있고 주장 내용도 어느 정도 있어야 한다
+  const coreNames = (p) => [p.key, ...(Array.isArray(p.same) ? p.same : [])].map((x) => norm(x)).filter((x) => x.length >= 3 || x === norm(p.key));
+  const coreIn = (p, text) => coreNames(p).some((k) => text.includes(k)) || anchorHits(p.key, text) >= Math.max(2, String(p.key).trim().split(/\s+/).length);
+
   // 받침에 맞는 조사: 성막을, 예배를
   const eul = (w) => { const c = String(w || '').slice(-1).charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '을' : '를'; };
   // ---------- 정리본 점검표 ----------
@@ -801,9 +890,35 @@ ${transcript}`;
       const t = head(String(theme).trim().split(/\s+/).pop());
       const heads = body.filter((b) => found(norm([b.heading, b.paragraphs]), t)).length;
       const n = whole.split(t).length - 1 + related(t).reduce((a, x) => a + whole.split(x).length - 1, 0);
-      const ok = !!found(top, t) && heads >= Math.max(1, Math.floor(body.length / 2)) && n >= 3;
+      const ok = !!found(top, t) && (notes.core || heads >= Math.max(1, Math.floor(body.length / 2))) && n >= 3; // 핵심을 골랐으면 대지 배분은 아래 core 항목이 본다
       add('theme', `중심 주제「${theme}」`, ok, `제목·요약 ${top.includes(t) ? '있음' : '없음'}, 대지 ${heads}/${body.length}, ${n}회`,
         `one_line과 summary 첫 줄에「${theme}」${eul(theme)} 넣고 대지 절반 이상의 내용에서「${theme}」와 연결하세요(대지 제목마다 같은 구절을 되풀이하지는 마세요). 노트의 theme_notes(설명·본문 해설)를 담으세요.`);
+    }
+    // 1-1. 오늘 설교의 핵심(핵심 고르기 단계의 결과)이 담겼는지, 앞(한 줄·요약·대지 제목)에 서 있는지, 초록·노랑·굵게로 강조됐는지
+    const cps = notes.core?.points || [];
+    if (cps.length) {
+      const front = norm([doc.one_line, doc.summary, body.map((b) => b.heading)]);
+      const marked = norm([...marksOf(doc, 'g'), ...marksOf(doc, 'y'), ...marksOf(doc, 't'), body.map((b) => b.heading)].flat());
+      const text = norm([doc.intro, body.map((b) => b.paragraphs), doc.conclusion]);
+      const st = cps.map((p, i) => {
+        const why = [];
+        if (!coreIn(p, text) || overlap(p.claim, text) < 0.4) why.push('본문에 없거나 약함');
+        if (i < 3 && !coreIn(p, front)) why.push('요약·대지 제목에 없음');
+        if (i < 3 && !coreIn(p, marked)) why.push('강조 표시 없음');
+        return { p, i, why };
+      });
+      const bad = st.filter((x) => x.why.length);
+      const weak = bad.filter((x) => x.i < 3).length;
+      add('core', '오늘 설교의 핵심', !weak && bad.length <= Math.floor(cps.length * 0.25), bad.length ? `${cps.length - bad.length}/${cps.length} · ${bad.map((x) => `${x.p.key}(${x.why.join(', ')})`).join(' / ')}` : `모두 담김: ${cps.map((p) => p.key).join(', ')}`,
+        `다음 핵심을 채우세요. 키워드를 그대로 쓰고, 뜻과 근거와 반대쪽까지 관련 대지에서 풀고, 앞 세 가지는 one_line·summary·대지 제목에 올리고 초록으로 표시하세요. 자리가 모자라면 핵심이 아닌 예화·목록을 줄이세요: ${bad.map((x) => `「${x.p.key}」${x.p.means ? `(= ${x.p.means})` : ''} ${x.p.claim}${x.p.against ? ` ↔ ${x.p.against}` : ''} [${x.why.join(', ')}]`).join(' / ')}`);
+    }
+    // 1-2. 구조: 핵심마다 받치는 본문 해석이 담겼는지, 예화·사례가 뜻과 함께 있는지(줄거리만 있으면 곁다리가 된다)
+    const text2 = norm([doc.intro, body.map((b) => b.paragraphs), doc.conclusion]);
+    const parts = cps.slice(0, 5).flatMap((p) => [['본문 해석', p.text], ['예화·사례의 뜻', p.shown]].filter(([, x]) => String(x || '').length >= 10).map(([kind, x]) => ({ p, kind, x })));
+    if (parts.length >= 2) {
+      const miss = parts.filter((x) => overlap(x.x, text2) < 0.4);
+      add('structure', '설교 구조 (본문 해석·예화의 뜻)', miss.length <= Math.floor(parts.length * 0.4), `${parts.length - miss.length}/${parts.length}${miss.length ? ` · 빠짐: ${miss.map((x) => `${x.p.key}의 ${x.kind}`).join(', ')}` : ''}`,
+        `핵심을 받치는 다음 내용을 관련 대지에 한두 문장으로 풀어 넣으세요(예화는 줄거리가 아니라 보여 주는 뜻 중심으로): ${miss.map((x) => `「${x.p.key}」 ${x.kind} — ${x.x}`).join(' / ')}`);
     }
     // 2. 그리스도 쪽
     const green = marksOf(doc, 'g');
@@ -819,11 +934,12 @@ ${transcript}`;
     const sw = (notes.spiritual_warfare || []).filter((x) => String(x).length >= 8);
     const redText = norm(red);
     const swHit = sw.filter((x) => overlap(x, redText) >= 0.3).length;
-    const swOk = sw.length < 2 || swHit >= Math.ceil(sw.length * 0.6);
+    // 발언을 많이 담으라고 하면 선포 문장을 그대로 이어 붙여 핵심이 묻힌다(2026-12-27 2부) → 세 개면 충분
+    const swOk = sw.length < 2 || swHit >= Math.min(3, Math.ceil(sw.length * 0.6));
     const okDevil = red.length >= 3 && devilHead && swOk && (!breakKeys.length || hitBreak.length >= Math.min(2, breakKeys.length)) && /마귀|사단|사탄|막|못하게|굴레|요8:44|육신|흑암|중독/.test(top);
     add('devil', '마귀 쪽 (막고 빼앗는 것과 깨뜨림)', okDevil,
       `빨강 ${red.length}곳${doc._autoRed ? `(앱이 ${doc._autoRed}곳 보충)` : ''}, 마귀 관련 발언 ${swHit}/${sw.length}, 마귀 대지 ${devilHead ? '있음' : '없음'}, 막는 것 ${hitBreak.join('·') || '없음'}${breakKeys.length ? `/${breakKeys.length}` : ''}`,
-      `본론에 '무엇이「${theme}」${eul(theme)} 막는가와 그리스도의 이름으로 깨뜨림' 대지를 두고(제목에 마귀·사단 또는 '막는'이 드러나게), summary에도 한 줄 넣으세요. 노트의 contrast.break, break_keys(${breakKeys.join(', ')}), spiritual_warfare의 대적·선포를 빨강으로 담으세요. 빠진 마귀 관련 발언: ${sw.filter((x) => overlap(x, redText) < 0.3).slice(0, 4).join(' / ')}`);
+      `본론에 '무엇이「${theme}」${eul(theme)} 막는가와 그리스도의 이름으로 깨뜨림' 대지를 두고(제목에 마귀·사단 또는 '막는'이 드러나게), summary에도 한 줄 넣으세요. 노트의 contrast.break, break_keys(${breakKeys.join(', ')}), spiritual_warfare 중 핵심과 이어지는 대적·선포를 문장에 녹여 빨강으로 담으세요(원문을 줄줄이 붙여 넣지 말 것). 빠진 마귀 관련 발언: ${sw.filter((x) => overlap(x, redText) < 0.3).slice(0, 4).join(' / ')}`);
     // 4. 본문 핵심 언어
     const keys = (notes.text_keys || []).map((k) => k.key).filter(Boolean);
     const missKeys = keys.filter((k) => !found(whole, head(k)));
@@ -862,7 +978,7 @@ ${transcript}`;
       const refIn = (r) => { const [ch, v] = r.ref.split(':'); return whole.includes(`${ch}:${v}`) || whole.includes(`${ch}장${v}절`); };
       const missR = numRefs.filter((r) => !refIn(r));
       add('numbered', '설교자가 순서를 매긴 요점·구절', !missR.length, missR.length ? `빠짐: ${missR.map((r) => `${r.mark} ${r.book} ${r.ref}`).join(', ')}` : numRefs.map((r) => `${r.mark} ${r.book} ${r.ref}`).join(', '),
-        `설교자가 순서를 매겨 꼭 가지라고 한 요점을 구절과 함께 넣으세요(결론이나 관련 대지에, 표시 [[v|…]]): ${missR.map((r) => `${r.mark}: ${r.book} ${r.ref} — 「${r.text}」`).join(' / ')}`);
+        `설교자가 순서를 매긴 요점을 한 문장으로 풀어 구절과 함께 넣으세요(받아쓰기 문장을 그대로 붙이지 말 것. 결론이나 관련 대지에, 표시 [[v|…]]): ${missR.map((r) => `${r.mark}: ${r.book} ${r.ref} — 「${r.text}」`).join(' / ')}`);
     }
     // 7-1. 제목의 말: 사용자가 적은 제목의 낱말(예: 그리스도의 몸, 성막, 건축, 예물)이 본론에서 설명되는지
     // 쉼표로 나눈 짧은 구(예: '그리스도의 몸')는 통째로, 긴 구는 낱말로 본다
@@ -957,10 +1073,10 @@ ${transcript}`;
     return n;
   }
   // 필수 항목: 이게 빠졌을 때만 보충 라운드를 돌린다. 나머지(권장)는 점수에만 반영한다(사용자 승인 2026-11-29).
-  const REQUIRED = new Set(['theme', 'christ', 'devil', 'stated', 'pair', 'numbered', 'length']);
+  const REQUIRED = new Set(['core', 'theme', 'christ', 'devil', 'stated', 'pair', 'numbered', 'length']);
   const missReq = (ck) => ck.filter((c) => !c.ok && REQUIRED.has(c.key));
-  // 점검표 점수: 통과 1점, 필수 항목은 1점 더, 분량은 무게 3(두 장을 넘기면 PDF에서 내용이 빠지므로 다른 항목보다 중요)
-  const score = (ck) => ck.reduce((a, c) => a + (c.ok ? 1 + (REQUIRED.has(c.key) ? 1 : 0) + (c.key === 'length' ? 1 : 0) : 0), 0);
+  // 점검표 점수: 통과 1점, 필수 항목은 1점 더, 핵심은 무게 5, 분량은 무게 3(두 장을 넘기면 PDF에서 내용이 빠지므로 다른 항목보다 중요)
+  const score = (ck) => ck.reduce((a, c) => a + (c.ok ? 1 + (REQUIRED.has(c.key) ? 1 : 0) + (c.key === 'length' ? 1 : 0) + (c.key === 'core' ? 3 : 0) : 0), 0);
   // 보충본이 이미 통과했던 필수 항목을 빠뜨렸는가(그러면 점수가 높아도 받지 않는다)
   const lostReq = (before, after) => before.filter((c) => c.ok && REQUIRED.has(c.key)).filter((c) => !after.find((x) => x.key === c.key)?.ok);
   // 같은 요청이라도 모델 답이 매번 달라, 예전엔 사용자가 여러 번 돌려 괜찮은 것을 골랐다.
@@ -1024,7 +1140,21 @@ ${transcript}`;
   }
   async function finalDocInner(cfg, meta, transcript, onStep, profileText) {
     onStep?.(1);
-    const notes = await sermonNotes(cfg, meta, transcript, profileText);
+    // 핵심 고르기와 노트를 함께 보낸다(한도에 걸리기 쉬울 때는 차례로). 핵심 고르기가 실패해도 정리는 노트만으로 이어 간다.
+    const coreCall = () => coreOf(cfg, meta, transcript).catch((e) => { if (isCancel(e)) throw e; Debug.log('core-error', { message: e.message }); return null; });
+    let notes, coreRaw;
+    if (docModel(cfg) !== (normModel(cfg.anaModel) || DEFAULT_MODEL) || recentRate()) { notes = await sermonNotes(cfg, meta, transcript, profileText); coreRaw = await coreCall(); }
+    else [notes, coreRaw] = await Promise.all([sermonNotes(cfg, meta, transcript, profileText), coreCall()]);
+    const core = tidyCorePoints(coreRaw, transcript);
+    Debug.log('core', { core, dropped: coreRaw && !core ? coreRaw : (coreRaw?.points || []).length - (core?.points || []).length });
+    if (core) {
+      // 정리본의 주제·핵심 문장·흐름은 '핵심 고르기'의 판단을 따른다
+      if (core.theme) notes.central_theme = core.theme;
+      if (core.quote) notes.stated_core = core.quote;
+      if (core.flow?.grace && core.flow?.fight && core.flow?.life) notes.flow3 = core.flow;
+      notes.related_terms = [...(notes.related_terms || []), ...core.points.map((p) => ({ word: p.key, same: (p.same || []).filter((x) => norm(x).length >= 3) }))];
+    }
+    notes.core = core;
     Debug.log('notes', { notes });
     window.MN_BREAK_KEYS = (notes.break_keys || []).map((k) => String(k).replace(/\s+/g, '')).filter((k) => k.length >= 2);
     // 앱이 빨강을 보충할 때 쓰는 문맥: 노트가 핵심과 연관·대조된다고 본 마귀 쪽 내용의 핵심 낱말(마귀·사단 같은 흔한 말은 빼고)
@@ -1057,10 +1187,12 @@ ${transcript}`;
     // 상시 축(그리스도·영적 싸움·재창조)과 이번 본문 핵심어 가운데 받아쓰기에 실제로 나온 말은 정리본에서 빠지지 않게 목록으로 넘긴다
     const flat = transcript.replace(/\s+/g, '');
     const topRep = (window.MN_REPEATED || []).slice(0, 6).map(([w]) => w);
-    const mustKeys = [...new Set([...CORE_KEYS, ...topRep, ...(notes.text_keys || []).map((c) => c.key), ...(window.MN_VOCAB || [])])]
-      .filter((k) => k && flat.includes(String(k).replace(/\s+/g, '').split(/[·(]/)[0])).slice(0, 24);
+    // 설교자가 지난 설교들에서 쓴 어휘(MN_VOCAB)는 넣지 않는다. 한 번 나온 '망대', '인생·종교·문화 개혁'(인생만 12회)까지 '반드시 쓸 말'이 되어
+    // 오늘 핵심과 상관없는 말이 정리본마다 끼어들었다(2026-12-27 1·2부).
+    const countOf = (k) => flat.split(String(k).split(/[(]/)[0].replace(/[\s·]+/g, '')).length - 1;
+    const mustKeys = [...new Set([...(core ? core.points.map((p) => p.key) : []), ...CORE_KEYS.filter((k) => countOf(k) >= 2), ...topRep, ...(notes.text_keys || []).filter((c) => (c.weight || 0) >= 2).map((c) => c.key)])]
+      .filter((k) => k && countOf(k) > 0).slice(0, 18);
     // 실제 반복 횟수를 세어 중요도 판단에 쓰게 한다
-    const countOf = (k) => flat.split(String(k).replace(/\s+/g, '').split(/[·(]/)[0]).length - 1;
     const counted = mustKeys.map((k) => `${k}(${countOf(k)}회)`);
     // 따로 고른 최종 정리 모델(예: 4 Neon)은 분당 한도가 낮아 후보 2개를 동시에 보내면 429로 막혔다(12/6 1부).
     // 그런 모델을 쓰거나 최근 15분 안에 한도에 걸렸으면 후보를 차례로 만든다(시간은 더 걸리지만 막히지 않음).
@@ -1070,7 +1202,18 @@ ${transcript}`;
 ${infoLine(meta)}
 본문 말씀이 주어졌으면 그것을 주 본문으로 삼고(scripture_main에 '출애굽기 25:1-9'처럼 책 이름을 풀어 쓴 형태로), 그 본문의 내용과 문맥에 비추어 설교를 해석하세요.
 
-우선순위(위가 먼저, 두 장에 다 못 담으면 아래부터 줄이세요):
+${core ? `${coreText(core)}
+위 핵심이 정리본의 뼈대입니다. 아래 다른 지시와 부딪치면 이 핵심을 따르세요.
+- 대지는 위 핵심들로 세우세요. 이어지는 핵심은 한 대지로 묶어도 되지만, 핵심이 아닌 것(곁다리, 예화, 방법 목록, 구절 나열)으로 대지를 세우지 마세요. 대지 제목에는 그 대지의 핵심 키워드를 쓰세요.
+- 1~3번 핵심은 one_line이나 summary에 키워드 그대로 넣고, 본론에서는 '무슨 뜻인가(=) → 왜 그런가 → 그렇게 하는 사람과 하지 않는 사람 → 그래서 어떻게'까지 충분히 풀어 쓰세요. 한 번 스치듯 언급하면 빠진 것과 같습니다.
+- 대지마다 첫 문장에서 그 핵심을 바로 말하고, 본문 해석(어느 구절을 무슨 뜻으로 풀었는가)으로 받친 뒤 적용으로 이어 가세요.
+- 설교의 구조에서 [예화]·[사례·간증]·[성경 인물·사건]인 부분은 줄거리를 옮기지 말고, 그것이 보여 주는 뜻과 함께 한두 문장으로 핵심 옆에 붙이세요. 이야기만 있고 뜻이 없으면 빼세요. [본문 해석]과 [적용·권면]을 예화보다 무겁게 다루세요. [곁다리]는 넣지 마세요.
+- 이야기 속 인물의 말이나 가정해서 한 말을 말씀의 주장처럼 쓰지 마세요.
+- 핵심을 말한 문장에 초록 표시를 하세요. 예화나 곁다리에는 초록을 쓰지 마세요.
+- 설교자의 구어를 여러 문장 그대로 붙여 넣지 말고('~하는 거예요', '알아들어요?') 뜻을 살려 문어체로 푸세요. 짧고 강한 한마디만 따옴표로 살리세요.
+- 설교에 나오지 않은 해설(본문 배경, 상징 풀이)을 본론에 섞지 마세요. 그런 것은 perspectives에만 쓰세요.
+
+` : ''}우선순위(위가 먼저, 두 장에 다 못 담으면 아래부터 줄이세요):
 0. 설교의 실제 흐름(노트의 flow3: 받은 은혜 → 싸워 이길 것 → 그리하여 살 삶)이 정리의 뼈대입니다. 제목과 실제 흐름이 떨어져 있으면(노트의 title_gap) 제목의 낱말보다 실제 흐름을 따르세요. summary 3줄은 이 세 흐름을 차례로 한 줄씩 씁니다. 노트의 sections에 나온 문제 진단과 해답이 정리본에서 빠지지 않게 하세요(특히 본론 중간 단락). '연결'·'보완' 단락의 예화·본문 해설은 그것이 핵심을 어떻게 잇거나 보완·설명하는지(노트의 link)를 한 문장으로 함께 써서 독자가 흐름을 따라갈 수 있게 하세요('보완'은 짧게). 핵심과 전혀 이어지지 않는 '곁가지'만 빼세요.
 - [필수] 핵심과 반대되는 내용이 설교에 나오면 반드시 넣으세요. 대지마다 대조를 짝으로: 그리스도 쪽(아는 자·붙잡은 자)을 말하는 대지에는 같은 대지 안에 설교자가 대조한 반대쪽(모르는 자·알려고 하지 않는 자·빗나간 자, 노트 sections의 pair.against)을 한두 문장으로 함께 쓰세요. 예: '창 3:15 사실의 가치를 아는 자는 즉각 찾아낸다. 반면 그 사실에서 빗나가 가치를 못 느끼는 교회는 철학·심리학·종교로 전락하고, 잃어버려도 뭘 잃었는지 모르고 산다.'
 0-1. 설교자가 직접 밝힌 핵심(노트의 stated_core)과 요점(stated_points)이 있으면 그것이 정답입니다. one_line은 stated_core를 살려 쓰고, stated_points는 대지나 summary에 그대로 드러내세요.
@@ -1079,7 +1222,7 @@ ${infoLine(meta)}
 3. 본문 핵심 언어(text_keys)와 반복·강조된 말.
 4. 예화, 마귀 관련 세부 선포, 용어 풀이, 여러 관점, 묵상 질문.
 
-구조 고정: 본론에는 반드시 '마귀 쪽: 무엇이「${theme}」${eul(theme)} 막는가(짓지 못하게·하지 못하게 하는 것)와 그것을 그리스도의 이름으로 깨뜨림'을 다루는 대지가 하나 있어야 합니다(노트의 contrast.break, break_keys, spiritual_warfare). 그리스도 쪽 대지와 마귀 쪽 대지가 함께 있어야 대립이 드러납니다.
+구조 고정(마귀 쪽 대지도 위 핵심에 묶어 쓰세요: 1번 핵심대로 살지 못하게 막는 것과 그것을 이기는 싸움): 본론에는 반드시 '마귀 쪽: 무엇이「${theme}」${eul(theme)} 막는가(짓지 못하게·하지 못하게 하는 것)와 그것을 그리스도의 이름으로 깨뜨림'을 다루는 대지가 하나 있어야 합니다(노트의 contrast.break, break_keys, spiritual_warfare). 그리스도 쪽 대지와 마귀 쪽 대지가 함께 있어야 대립이 드러납니다.
 
 중요:
 - 설교 전체 흐름을 고르게 담으세요. 본론(대지들)이 가장 길고 비중이 커야 하며, 결론은 짧게 마무리만 합니다.
@@ -1110,7 +1253,7 @@ ${mustKeys.length ? `- 받아쓰기에 나온 다음 핵심어는 정리본에 �
  "questions": ["묵상·적용 질문 2~3개"]
 }
 분량(전체 최대 ${GOAL_LEN}자, 최소 없음): summary 3줄 / intro 2~3문장 / body 대지 3~6개(중심 주제·제목의 말을 풀려면 대지를 늘리세요), 대지마다 1~2문단(설교에서 길게 다룬 대지는 설명·본문 해설·예화·대조를 빠짐없이, 짧게 다룬 대지는 3~4문장으로) / conclusion 2~3문장 / key_terms 최대 3개.
-- 노트의 sections·theme_notes·points·spiritual_warfare에 있는 핵심 내용을 분량 때문에 미리 빼지 마세요. 두 장을 넘칠 때만 우선순위 아래부터 줄이세요.
+- 오늘 설교의 핵심과 노트의 핵심 내용을 분량 때문에 미리 빼지 마세요. 분량은 1~3번 핵심을 푸는 데 가장 많이 쓰고, 예화·방법 목록·선포 문장에는 적게 쓰세요. 두 장을 넘칠 때만 우선순위 아래부터 줄이세요.
 - 반대로 분량을 채우려고 늘려 쓰지 마세요. 담을 내용을 다 담았으면 한 장이든 한 장 반이든 거기서 끝내세요. 같은 말을 바꿔 되풀이하기, 수식어 늘리기, 노트에 없는 일반론 덧붙이기는 잘못된 정리입니다.
 문장은 설교자의 말투를 살리되 간결한 문어체로 쓰고, '설교자는 ~라고 한다'처럼 설교자를 주어로 전하지 말고 말씀 내용을 직접 서술하세요.
 ${profileText ? `[이 설교자의 평소 설교 구조 — 대지 구분과 비중을 정할 때 참고]
@@ -1119,7 +1262,7 @@ ${profileText}
 perspectives, key_terms, questions에는 색깔 표시를 넣지 말고 글자만 쓰세요. 표시 개수는 나머지 부분에서 채우세요.
 
 [설교 노트]
-${JSON.stringify(notes, null, 1)}`;
+${JSON.stringify({ ...notes, core: undefined, style: undefined, term_fixes: undefined }, null, 1)}`;
     // 정리본 후보를 여러 개 동시에 만들어 점검표 점수가 가장 높은 것으로 시작한다
     const first = await bestOf(DRAFTS, (i) => call(cfg, docModel(cfg), [{ text: prompt }], { json: true, temperature: 0.3 + i * 0.15, thinking: 'high', timeoutMs: 360000, label: `doc(2단계 정리본 ${i + 1}/${DRAFTS})` }),
       judge, 'doc', { sequential: seqDrafts });
@@ -1143,6 +1286,7 @@ ${keepRed(out)}기존 문장·표시·예화를 지우거나 일반론으로 바
 전체 분량은 ${GOAL_LEN}자를 넘지 않게, 대지 제목은 15자 안팎으로 지키세요. 한도 안이면 보충하느라 다른 문장을 줄이지 않아도 됩니다. 한도를 넘칠 때만 여러 관점·용어 풀이·묵상 질문을 줄이세요. 같은 JSON 형식과 표시 문법으로, JSON 하나만 출력하세요.
 ${MARK_RULES}
 
+${coreText(core)}
 [정리본]
 ${JSON.stringify(out, null, 1)}
 
@@ -1152,7 +1296,10 @@ ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, secti
         const best = await bestOf(FIXES, (i) => call(cfg, cfg.anaModel, [{ text: fixPrompt }], { json: true, temperature: 0.2 + i * 0.2, thinking: 'medium', timeoutMs: 300000, label: `fix(점검표 보충 ${round + 1}-${i + 1})` }),
           judge, `fix${round + 1}`, { sequential: recentRate() });
         // 점수를 올리고, 이미 통과한 필수 항목을 하나도 잃지 않았을 때만 바꾼다(흔들림 방지)
-        const lost = lostReq(check, best.ck).map((c) => c.key);
+        let lost = lostReq(check, best.ck).map((c) => c.key);
+        // 빠졌던 오늘 핵심이 채워졌으면, 형식 항목 하나가 떨어진 정도로 버리지 않는다
+        const okAt = (ck, k) => ck.find((c) => c.key === k)?.ok;
+        if (lost.length === 1 && ['theme', 'christ', 'numbered'].includes(lost[0]) && !okAt(check, 'core') && okAt(best.ck, 'core')) lost = [];
         const accept = best.sc > score(check) && !lost.length;
         Debug.log('check', { round: round + 1, accepted: accept, lost, score: [score(check), best.sc], check: best.ck.map(({ key, ok, detail }) => ({ key, ok, detail })) });
         if (accept) { out = best.d; check = best.ck; }
@@ -1165,8 +1312,8 @@ ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, secti
       try {
         const lenNow = check.find((c) => c.key === 'length').detail;
         const shortPrompt = `아래 설교 정리본(JSON)이 분량 기준에 맞지 않습니다(${lenNow}). 본문(intro·body·conclusion·summary·one_line)이 ${GOAL_LEN}자를 넘으면 그 안으로만 줄이고(필요 이상으로 줄이지 마세요), 28자가 넘는 대지 제목은 15자 안팎으로 줄이세요.
-- 대지 수, 길지 않은 대지 제목, 표시([[g|…]] [[r|…]] [[t|…]] [[v|…]] [[y|…]]), 설교자가 직접 밝힌 핵심, 예화 이름, 그리스도와 마귀의 대조 짝은 그대로 두세요.
-- 같은 말을 되풀이한 문장, 긴 인용, 수식어를 줄이세요. 여러 관점·용어 풀이·묵상 질문도 짧게 하세요.
+- 대지 수, 길지 않은 대지 제목, 표시([[g|…]] [[r|…]] [[t|…]] [[v|…]] [[y|…]]), 설교자가 직접 밝힌 핵심${core ? `, 오늘 설교의 핵심(${core.points.map((p) => p.key).join(', ')})` : ''}, 그리스도와 마귀의 대조 짝은 그대로 두세요.
+- 핵심과 거리가 먼 예화·목록, 같은 말을 되풀이한 문장, 긴 인용, 수식어를 줄이세요. 여러 관점·용어 풀이·묵상 질문도 짧게 하세요.
 - 새 내용은 넣지 마세요. 같은 JSON 형식으로, JSON 하나만 출력하세요.
 ${keepRed(out)}${MARK_RULES}
 
@@ -1231,13 +1378,13 @@ ${vs.map((s, i) => `${i + 1}. ${s}`).join('\n')}` }], { json: true, temperature:
   // 한 문단 정리: 이미 만든 설교 노트(없으면 정리본)를 바탕으로 같은 우선순위로 한 문단만 쓴다
   async function paragraph(cfg, meta, notes, doc) {
     const theme = (notes && notes.central_theme) || doc?._theme || '';
-    const src = notes ? { big_idea: notes.big_idea, central_theme: notes.central_theme, flow3: notes.flow3, stated_core: notes.stated_core, sections: (notes.sections || []).filter((x) => !/곁가지/.test(x.role || '')), theme_notes: notes.theme_notes, contrast: notes.contrast, text_keys: notes.text_keys, emphasized: notes.emphasized, christ_side: notes.christ_side, spiritual_warfare: notes.spiritual_warfare, points: notes.points, conclusion: notes.conclusion }
+    const src = notes ? { ...(notes.core ? { 오늘_설교의_핵심: notes.core } : {}), big_idea: notes.big_idea, central_theme: notes.central_theme, flow3: notes.flow3, stated_core: notes.stated_core, sections: (notes.sections || []).filter((x) => !/곁가지/.test(x.role || '')), theme_notes: notes.theme_notes, contrast: notes.contrast, text_keys: notes.text_keys, emphasized: notes.emphasized, christ_side: notes.christ_side, spiritual_warfare: notes.spiritual_warfare, points: notes.points, conclusion: notes.conclusion }
       : { title: doc.title, one_line: doc.one_line, summary: doc.summary, intro: doc.intro, body: doc.body, conclusion: doc.conclusion };
     const prompt = `당신은 한국 교회 설교를 깊이 있게 정리하는 편집자입니다. 아래 설교 자료를 '한 문단'으로 정리하세요.
 ${infoLine(meta)}
 우선순위:
 0. 문단은 설교의 실제 흐름 세 단계로 이어 씁니다: 하나님이 이미 해 주신 것(받은 은혜·복음의 사실) → 무엇에 빠져 하나님을 잃어버리고 어떻게 돌이켜 싸워 이기는가 → 그리하여 어떤 삶을 사는가. 설교 노트의 flow3와 sections를 따르세요.
-0-1. 설교 전체의 맥락과 흐름에서 핵심으로 이어지는 내용을 쓰세요. 핵심을 보완·설명하는 예화는 그 관계가 드러나게 넣고, 핵심과 전혀 이어지지 않는 곁가지만 빼세요.
+${notes && notes.core ? '0-0. 자료의 \'오늘_설교의_핵심\'이 문단의 뼈대입니다. 앞의 세 가지는 키워드를 그대로 써서 반드시 담으세요.\n' : ''}0-1. 설교 전체의 맥락과 흐름에서 핵심으로 이어지는 내용을 쓰세요. 핵심을 보완·설명하는 예화는 그 관계가 드러나게 넣고, 핵심과 전혀 이어지지 않는 곁가지만 빼세요.
 1. 설교의 중심 주제${theme ? `「${theme}」` : ''}를 첫 문장에 넣으세요. 제목 낱말과 실제 흐름이 다르면 실제 흐름을 따르세요.
 2. 말씀은 언제나 그리스도(복음, 창 3:15, 영적인 것, 영적 싸움)와 마귀(사단, 요 8:44, 육신, 뱀)의 대립과 싸움입니다. 이 설교에서 그 대립이 무엇인지 드러내세요.
 3. 본문 핵심 언어와 많이 반복·강조된 말을 살리세요.

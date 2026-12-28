@@ -142,7 +142,7 @@
     if (!p || (!p.sermons && !p.guide?.length && !p.patterns?.structure?.length)) return '';
     const lines = [`(지금까지 ${p.sermons}편을 분석함)`];
     if (p.guide?.length) lines.push('[설교 구조 지침]', ...p.guide.map((g) => `- ${g}`), '[관찰된 패턴]');
-    if (p.vocab?.length) lines.push(`- 이 설교자의 핵심 어휘(정리할 때 그대로 살릴 것): ${p.vocab.join(', ')}`);
+    if (p.vocab?.length) lines.push(`- 이 설교자가 지난 설교들에서 쓴 어휘(받아쓰기 교정과 뜻 이해에만 쓸 것. 이번 설교에서 힘줘 말하지 않았으면 정리에 넣지 말 것): ${p.vocab.join(', ')}`);
     for (const f of ['structure', 'start_cue', 'end_cue', 'intro', 'point_markers', 'transitions', 'illustrations', 'application', 'closing']) {
       const v = (p.patterns?.[f] || []).map(dropNoise).filter(Boolean); // 예전에 쌓인 '주의 환기' 패턴도 프롬프트에는 넣지 않는다
       if (v?.length) lines.push(`- ${LABELS[f]}: ${v.slice(0, f === 'point_markers' || f === 'transitions' ? 8 : 3).join(' / ')}`);
@@ -244,19 +244,49 @@
 
   // 반복 상위어: 받아쓰기에서 내용어(명사 위주)를 직접 세어 많이 반복된 순서로 돌려준다.
   // 그리스도·하나님·예수처럼 어느 설교에나 많은 말은 뺀다(예: 2026-11-22 2부는 가치 31회, 사실 28회 / 1부는 성막 38회).
-  const STOP = new Set(('여러분 우리 그래서 그러니까 이제 지금 오늘 이렇게 그렇게 그런데 그러면 정말 진짜 이런 그런 저런 무엇 뭐예요 그거 이거 이것 그것 저거 너무 다시 같은 모든 이미 그리고 하지만 때문 사람 사람들 이게 그냥 어떻게 얼마나 가지고 자꾸 계속 여기 거기 저기 하나 한번 아멘 목사님 교회 말씀 이름 너희 우리들 자기 마음 세상 문제 함께 축복 할렐루야 예배 성도 가족 그분 당신 저희 나라 생각 여러분들 이번 보세 그랬어 그랬잖아 있어 없어 그때 아니 바로 항상 언제나 맞아 정도 순간 모습 이야기 얘기 부분 경우 시간 오늘날 처음 마지막 다음 이상 무슨 어디 누구 언제 왜냐 정말로 겁니다 그래 축복합니다 된다 주신 말이 거예 그게 이건 저건 뭐냐 거기서 어느 날마다').split(' '));
+  const STOP = new Set(('여러분 우리 그래서 그러니까 이제 지금 오늘 이렇게 그렇게 그런데 그러면 정말 진짜 이런 그런 저런 무엇 뭐예요 그거 이거 이것 그것 저거 너무 다시 같은 모든 이미 그리고 하지만 때문 사람 사람들 이게 그냥 어떻게 얼마나 가지고 자꾸 계속 여기 거기 저기 하나 한번 아멘 목사님 교회 말씀 이름 너희 우리들 자기 마음 세상 문제 함께 축복 할렐루야 성도 가족 그분 당신 저희 나라 생각 여러분들 이번 보세 그랬어 그랬잖아 있어 없어 그때 아니 바로 항상 언제나 맞아 정도 순간 모습 이야기 얘기 부분 경우 시간 오늘날 처음 마지막 다음 이상 무슨 어디 누구 언제 왜냐 정말로 겁니다 그래 축복합니다 된다 주신 말이 거예 그게 이건 저건 뭐냐 거기서 어느 날마다 다른 이유 년도 그대로 이대로 제대로 마음대로').split(' '));
   const ALWAYS = new Set(['예수', '하나님', '그리스도', '예수님', '주님', '그리스']);
   const particle = /(으로부터|에게서|으로서|으로써|이라는|라는|이라고|라고|에서는|에게는|으로는|까지|부터|에서|에게|으로|이랑|처럼|보다|이다|이고|이며|이요|이죠|입니다|이에요|예요|이야|이나|이든|만큼|들이|들은|들을|들의|들도|들에|은|는|이|가|을|를|의|에|와|과|도|만|로|들|요|야)$/;
   const verbish = /(하|되|있|없|했|됐|봤|줬|갔|왔|겠|시|고|서|게|지|면|니|며|던|는데|어|아|여|자|죠|네|데|까|든|러|려|도록|면서|다|요|라)$/;
+  // '용서할·용서해·용서받은'처럼 하다·되다가 붙은 말도 '용서'로 모은다(2026-12-27 2부: 용서 24회가 9회로 세어지고 헌신 14회는 빠져, 핵심이 뒤로 밀렸다)
+  const verbTail = /(하|할|해|한|했|합|되|될|된|돼|됐|됩|받|시키|시킬|시켜|드리|드릴|드려)[가-힣]*$/;
+  // 조사를 뗀 말. '모양대로·말씀대로'는 뜻이 '대로'에 있으니 떼지 않는다(2026-12-27 1부: '모양대로' 15회가 '모양대'로 깨졌다)
+  function stem(w) {
+    if (/대로$/.test(w) && w.length >= 3) return w;
+    const b = w.replace(particle, '');
+    const v = b.replace(verbTail, '');
+    return v.length >= 2 && v !== b ? v : b;
+  }
   function repeated(text, n = 10) {
+    const words = String(text || '').split(/[^가-힣]+/).filter((w) => w.length >= 2);
     const m = new Map();
-    for (const w of String(text || '').split(/[^가-힣]+/)) {
-      if (w.length < 2) continue;
-      const b = w.replace(particle, '');
-      if (b.length < 2 || STOP.has(b) || ALWAYS.has(b) || ALWAYS.has(w.slice(0, 4)) || (b === w && verbish.test(w))) continue;
+    for (const w of words) {
+      const b = stem(w);
+      if (b.length < 2 || STOP.has(b) || ALWAYS.has(b) || ALWAYS.has(w.slice(0, 4)) || (b === w && !/대로$/.test(w) && verbish.test(w))) continue;
       m.set(b, (m.get(b) || 0) + 1);
     }
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
+  }
+  // 되풀이된 구절(두세 낱말 묶음, 3번 이상). 낱말 하나로는 안 보이는 핵심('보여 주신 모양대로', '종의 도리')을 잡는다
+  function phrases(text, n = 12) {
+    const m = new Map();
+    for (const sent of String(text || '').split(/[.?!\n]+/)) {
+      const ws = sent.split(/[^가-힣0-9]+/).filter(Boolean);
+      for (let i = 0; i < ws.length; i++) for (const len of [2, 3]) {
+        if (i + len > ws.length) continue;
+        const part = ws.slice(i, i + len);
+        const st = part.map(stem);
+        const good = (x) => x.length >= 2 && !STOP.has(x) && !ALWAYS.has(x) && !/^\d/.test(x);
+        if (!st.some((x, k) => good(x) && !(x === part[k] && !/대로$/.test(x) && verbish.test(x)))) continue;
+        if (/^(이|그|저|뭐|안|좀|더|또|막|수|것|거|때|제가|내가|네가|너는|나는|우리|여러분|이제|지금|자꾸|진짜|정말)/.test(part[0]) || STOP.has(st[0]) || /^(말|이|그|저|수|것|거|있|없|하|되|그런|이런|거예요|겁니다)/.test(part[len - 1])) continue;
+        const k = st.join(' ');
+        const e = m.get(k) || { n: 0, forms: new Map() };
+        e.n++; const f = part.join(' '); e.forms.set(f, (e.forms.get(f) || 0) + 1); m.set(k, e);
+      }
+    }
+    const list = [...m.values()].filter((e) => e.n >= 3).map((e) => [[...e.forms].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0], e.n]).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length);
+    // 더 긴 구절이 비슷하게 자주 나오면 짧은 조각은 뺀다
+    return list.filter(([p, c]) => !list.some(([q, d]) => q !== p && q.includes(p) && d >= c * 0.7)).slice(0, n);
   }
 
   // 설교자가 순서를 매겨 말한 요점(첫째·두 번째·세 번째는…)과 그 자리의 구절.
@@ -278,20 +308,23 @@
   // (2026-11-22 1부는 '핵심'이라는 말 없이 '…몸에 성막을 지으라고 오늘 하나님이 말씀하신 거예요'로 밝혀 노트가 놓쳤다)
   function coreCands(text) {
     const sents = String(text || '').replace(/\s+/g, ' ').split(/(?<=[.?!])\s+/);
-    const cues = [[/(오늘\s*)?(메시지|말씀)의\s*핵심/, 5], [/핵심입니다|핵심이에요/, 4], [/(세|두|네)\s*가지\s*비밀/, 4], [/오늘\s*.{0,60}(말씀하신|하신|주신)\s*거예요/, 3], [/이\s*비밀\s*하나만|이\s*비밀을\s*알아야/, 3], [/^그래서\s*오늘[,\s]/, 2]];
+    // 설교자가 요지를 못 박는 말. 세 번째 값은 앞 문장을 몇 개 함께 가져올지('이게 오늘 메시지 전체'처럼 요지가 바로 앞에 있는 경우)
+    const cues = [[/이(게|것이)\s*(바로\s*)?오늘\s*(메시지|말씀)/, 7, 3], [/(메시지|말씀)의\s*핵심/, 6, 1], [/오늘\s*(명령|메시지|말씀)(입니다|이에요|이다)/, 6, 1], [/핵심(입니다|이에요|이다)/, 5, 1],
+      [/본문\s*\d+\s*절.{0,60}(그랬|했습니다|말씀)/, 5, 0], [/한\s*마디로\s*말하(면|자면)/, 5, 0], [/하나님의\s*뜻이라는|본질(입니다|이에요)|본질로\s*돌아가/, 5, 0],
+      [/(세|두|네|다섯)\s*가지\s*비밀/, 4, 0], [/오늘\s*.{0,60}(말씀하신|하신|주신)\s*거(예요|야)/, 3, 0], [/이\s*비밀\s*하나만|이\s*비밀을\s*알아야/, 3, 0], [/^그래서\s*(오늘[,\s]|여러분\s)/, 2, 0]];
     const out = [];
     sents.forEach((s, i) => {
-      for (const [re, w] of cues) {
+      for (const [re, w, back] of cues) {
         if (!re.test(s)) continue;
-        let t = s.trim(); if (t.length < 25 && sents[i - 1]) t = `${sents[i - 1].trim()} ${t}`;
-        out.push({ score: w, at: i / (sents.length || 1), text: t.slice(0, 260) });
+        const t = sents.slice(Math.max(0, i - (back || (s.trim().length < 25 ? 1 : 0))), i + 1).join(' ').trim();
+        out.push({ score: w, at: i / (sents.length || 1), text: back ? t.slice(-260) : t.slice(0, 260) });
         break;
       }
     });
-    return out.sort((a, b) => b.score - a.score || b.at - a.at).slice(0, 6);
+    return out.sort((a, b) => b.score - a.score || b.at - a.at).slice(0, 10);
   }
 
-  // 정리할 때 반드시 살릴 설교자 핵심 어휘를 넘긴다
+  // 설교자가 자주 쓰는 어휘(받아쓰기에 도움. 정리본에는 이번 설교에서 되풀이한 것만 넣는다)
   const vocabOf = (p) => (p?.vocab || []).map((v) => String(v).split(/[(]/)[0].trim());
-  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
+  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, phrases, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
 })();
