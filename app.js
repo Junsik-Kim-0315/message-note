@@ -1140,6 +1140,8 @@
       window.MN_NUMBERED = Learn.numbered(cleaned.text.length > 50 ? cleaned.text : text); // 순서를 매긴 요점(세 번째는…)과 그 구절
       window.MN_REPEATED = Learn.repeated(cleaned.text.length > 50 ? cleaned.text : text, 10); // 직접 센 반복 상위어 [[말, 횟수]]
       window.MN_PHRASES = Learn.phrases(cleaned.text.length > 50 ? cleaned.text : text); // 되풀이된 구절 [[구절, 횟수]]
+      window.MN_PEOPLE = Learn.people(cleaned.text.length > 50 ? cleaned.text : text); // 설교자가 짚은 '어떤 사람'(실천하는 사람에게…)
+      window.MN_ACTS = Learn.actCount(cleaned.text.length > 50 ? cleaned.text : text); // 실천·실행·행동·순종 횟수
       window.MN_SIGNALS = Learn.signals(cleaned.text.length > 50 ? cleaned.text : text); // 설교자가 결론지은 문장(문맥 신호)
       const doc = await Gemini.finalDoc(cfg, meta, cleaned.text.length > 50 ? cleaned.text : text, (n, info) => {
         if (n === 2) finalStep(2, '정리본 작성', info?.sequential ? '정리본 후보 2개를 차례로 만들어 점검표로 가장 나은 것을 고르고 있어요 (사용 한도에 걸리지 않게 하나씩)' : '정리본 후보 2개를 함께 만들어 점검표로 가장 나은 것을 고르고 있어요');
