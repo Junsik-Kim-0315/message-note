@@ -326,6 +326,16 @@
     return out.slice(-10);
   }
 
+  // 설교자가 '다섯 가지', '두 번째는…'처럼 번호를 붙여 늘어놓은 자리. '첫 번째'나 마지막 번호는 말하지 않고 넘어가는 일이 잦아
+  // (2026-12-27 2부: '두·세·네 번째'만 말함) 앞뒤를 넉넉히 떼어 모델이 빠진 번호를 문맥으로 찾게 한다.
+  function lists(text) {
+    const t = String(text || '').replace(/\s+/g, ' ');
+    const out = [];
+    for (const m of t.matchAll(/(세|네|다섯|여섯|일곱|[3-7])\s*가지/g)) out.push({ at: m.index / (t.length || 1), mark: m[0], text: t.slice(Math.max(0, m.index - 60), m.index + 260) });
+    for (const m of t.matchAll(ORD)) out.push({ at: m.index / (t.length || 1), mark: m[1].replace(/\s+/g, ' '), text: t.slice(m.index, m.index + 160) });
+    return out.sort((a, b) => a.at - b.at).slice(0, 16);
+  }
+
   // 설교자가 직접 핵심을 밝혔을 가능성이 높은 문장 후보: '오늘 메시지의 핵심', '세 가지 비밀', '오늘 하나님이 말씀하신 거예요', '이 비밀 하나만' 등
   // (2026-11-22 1부는 '핵심'이라는 말 없이 '…몸에 성막을 지으라고 오늘 하나님이 말씀하신 거예요'로 밝혀 노트가 놓쳤다)
   function coreCands(text) {
@@ -348,5 +358,5 @@
 
   // 설교자가 자주 쓰는 어휘(받아쓰기에 도움. 정리본에는 이번 설교에서 되풀이한 것만 넣는다)
   const vocabOf = (p) => (p?.vocab || []).map((v) => String(v).split(/[(]/)[0].trim());
-  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, phrases, people, actCount, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
+  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, lists, repeated, phrases, people, actCount, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
 })();
