@@ -289,6 +289,28 @@
     return list.filter(([p, c]) => !list.some(([q, d]) => q !== p && q.includes(p) && d >= c * 0.7)).slice(0, n);
   }
 
+  // 설교자가 '어떤 사람'을 짚은 말('실천하는 사람에게 조각목이 보인다', '기도는 행동하는 사람에게만…').
+  // 상징 풀이(널판=인간, 은 받침=반석)는 정리본에 잘 담기는데, 듣는 사람이 어떻게 해야 하는지는 여러 낱말(실천 7·실행 3·행동 2)로
+  // 흩어져 반복 세기에 안 잡히고 '순종' 한마디로 뭉개졌다(2026-12-28 1부).
+  const ACT = /실천|실행|행동|옮기|옮길|결단|순종|순복|도전|움직/;
+  function people(text, n = 10) {
+    const m = new Map();
+    for (const raw of String(text || '').split(/[.?!\n]+/)) {
+      const sent = raw.replace(/\s+/g, ' ').trim();
+      for (const x of sent.matchAll(/((?:[가-힣]+ ){0,2})([가-힣]+(?:는|은|한|할|던)) (?:사람|자)(?:들)?(에게는|에게만|에게|은|는|이|가|만)(?![가-힣])/g)) {
+        if (/^(그런|이런|저런|다른|수많은|많은|모든|젊은|어떤|엉뚱한|한|그|이)$/.test(x[2])) continue;
+        const act = ACT.test(x[2]);
+        const k = act ? (x[2].match(ACT) || [])[0] : x[1] + x[2];
+        const e = m.get(k) || { who: `${x[1]}${x[2]} 사람`.trim(), n: 0, act, w: 0, text: sent.slice(0, 160) };
+        e.n++; e.w += (/에게/.test(x[3]) ? 2 : 1) + (act ? 2 : 0);
+        m.set(k, e);
+      }
+    }
+    return [...m.values()].sort((a, b) => b.w - a.w).slice(0, n);
+  }
+  // 실천·실행·행동처럼 같은 요구를 여러 낱말로 한 횟수
+  const actCount = (text) => ['실천', '실행', '행동', '순종'].map((w) => [w, String(text || '').split(w).length - 1]).filter(([, c]) => c);
+
   // 설교자가 순서를 매겨 말한 요점(첫째·두 번째·세 번째는…)과 그 자리의 구절.
   // 2026-11-25 수요예배: 끝부분 '세 번째는 꼭 가져야 될 일이 있어요. 고린도후서 12장 9절…(약할 때 강함)'이 정리본에서 빠졌다.
   const ORD = /(첫째|첫\s*번째|둘째|두\s*번째|셋째|세\s*번째|넷째|네\s*번째|다섯째|다섯\s*번째)(는|로|가|,|\s*(꼭|가장|중요|비밀|단어|말씀|이|은))/g;
@@ -326,5 +348,5 @@
 
   // 설교자가 자주 쓰는 어휘(받아쓰기에 도움. 정리본에는 이번 설교에서 되풀이한 것만 넣는다)
   const vocabOf = (p) => (p?.vocab || []).map((v) => String(v).split(/[(]/)[0].trim());
-  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, phrases, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
+  window.Learn = { scrubMeta, deliberating, tidyFixes, ENGLISH_META, dropEnglish, coreCands, numbered, repeated, phrases, people, actCount, signals, vocabOf, load, merge, save, toText, termsText, toHtml, keyOf, clean };
 })();
