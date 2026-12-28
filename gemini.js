@@ -705,6 +705,7 @@ ${infoLine(meta)}
 
 2단계 — 핵심(points): 위 구조에서 여러 부분이 함께 받치고 있는 주장을 찾으세요. 본문 해석이 말하는 것, 예화·사례가 보여 주는 것, 적용이 요구하는 것이 한곳으로 모이는 지점이 핵심입니다.
 핵심은 두 종류를 모두 담아야 합니다: ① 하나님이 하신 일과 본문의 뜻(상징 풀이 포함) ② 그 말씀 앞에서 듣는 사람이 해야 할 일. ②는 설교자가 '~하는 사람에게 ~가 보인다/주신다', '~해라 이 말입니다'처럼 어떤 사람이 어떻게 될 것인지 짚은 말에 있습니다. 이것을 ①의 apply나 means에 묻지 말고 따로 한 핵심으로 세우세요(type "응답", key는 '행동하는 사람'처럼 설교자의 말 그대로).
+우선순위: 성경 구절에 나온 낱말 자체보다, 설교자가 그 구절을 가지고 그리스도(복음·창 3:15·십자가·영적 싸움)나 사단(마귀·죄의 권세·뱀·저주)과 연결해 말한 내용이 먼저입니다. 예: '은 받침'이라는 물건보다 '은 받침은 반석이신 그리스도'라는 풀이, '새를 쪼개지 않음'이라는 사건보다 '감정을 틈탄 마귀를 멸하지 않아 예배에 실패함'이라는 풀이가 핵심입니다. 그런 연결을 christ와 devil에 적고, 연결이 뚜렷한 point를 앞에 두세요. 설교자가 연결하지 않은 구절의 낱말은 아무리 여러 번 나와도 key로 세우지 말고, 연결을 지어내지도 마세요.
 같은 요구를 여러 낱말(실천·실행·행동)로 했으면 한데 묶어 무게를 재세요. 반대로 본문의 물건 이름(널판, 받침, 띠)마다 하나씩 핵심으로 세우지 말고, 같은 뜻을 가리키는 상징은 한 핵심으로 묶으세요.
 outline에서 role이 '핵심'인 부분은 빠짐없이 어느 한 point에 속해야 합니다(to에 그 key를 적으세요).
 
@@ -725,12 +726,13 @@ ${cands ? `[요지를 못 박은 듯한 문장]\n${cands}\n` : ''}${reps ? `[많
  "theme": "오늘 설교의 중심 주제어 하나(1~3낱말, 설교자가 쓴 말로). 제목에 나온 물건 이름보다 설교자가 '오늘 명령/메시지'라고 못 박은 말을 고르세요",
  "sentence": "오늘 설교가 한 말을 한 문장으로(명령·근거·결과가 드러나게)",
  "quote": "설교자가 요지를 가장 분명하게 밝힌 문장 원문(120자 안팎)",
- "points": [{"key": "핵심 키워드(설교자의 말 그대로, 1~4낱말)", "type": "뜻|응답|싸움|열매", "must": ["이 핵심을 제대로 전하려면 정리본에 꼭 있어야 할 낱말 2~4개. 받아쓰기에 나온 명사로(예: 모양대로, 말씀대로, 실천)"], "means": "설교자가 푼 뜻(= 무슨 말인가) 한 줄", "claim": "이 핵심에 대해 설교자가 한 주장 한두 문장", "quote": "근거 문장 원문", "text": "이 핵심의 바탕이 된 본문 해석: 어느 구절의 어떤 말을 무슨 뜻으로 풀었는가(없으면 빈 문자열)", "shown": "이 핵심을 보여 준 예화·사례·성경 인물과 그것이 보여 주는 뜻(이야기 → 뜻, 없으면 빈 문자열)", "apply": "이 핵심에서 나온 적용·권면(없으면 빈 문자열)", "against": "반대쪽: 이렇게 하지 않는 사람과 그 결과(설교에 나온 것만, 없으면 빈 문자열)", "verse": "근거 구절(없으면 빈 문자열)", "same": ["설교에서 이 key와 바꿔 써도 뜻이 같은 말만(관련된 다른 핵심은 넣지 말 것)"]}],
+ "points": [{"key": "핵심 키워드(설교자의 말 그대로, 1~4낱말)", "type": "뜻|응답|싸움|열매", "must": ["이 핵심을 제대로 전하려면 정리본에 꼭 있어야 할 낱말 2~4개. 받아쓰기에 나온 명사로(예: 모양대로, 말씀대로, 실천)"], "means": "설교자가 푼 뜻(= 무슨 말인가) 한 줄", "claim": "이 핵심에 대해 설교자가 한 주장 한두 문장", "quote": "근거 문장 원문", "text": "이 핵심의 바탕이 된 본문 해석: 어느 구절의 어떤 말을 무슨 뜻으로 풀었는가(없으면 빈 문자열)", "shown": "이 핵심을 보여 준 예화·사례·성경 인물과 그것이 보여 주는 뜻(이야기 → 뜻, 없으면 빈 문자열)", "christ": "설교자가 이 구절·말을 그리스도(복음)와 어떻게 연결했는가(설교에 없으면 빈 문자열)", "devil": "설교자가 이 구절·말을 사단·마귀와 어떻게 연결했는가: 무엇으로 막고 어떻게 깨뜨리는가(설교에 없으면 빈 문자열)", "apply": "이 핵심에서 나온 적용·권면(없으면 빈 문자열)", "against": "반대쪽: 이렇게 하지 않는 사람과 그 결과(설교에 나온 것만, 없으면 빈 문자열)", "verse": "근거 구절(없으면 빈 문자열)", "same": ["설교에서 이 key와 바꿔 써도 뜻이 같은 말만(관련된 다른 핵심은 넣지 말 것)"]}],
  "logic": "points가 서로 어떻게 이어지는지(왜 → 무엇을 → 그러면) 두세 문장",
  "flow": {"grace": "하나님이 이미 해 주신 것", "fight": "무엇이 이 핵심을 막고, 어떻게 싸워 이기는가", "life": "그리하여 어떻게 사는가"},
+ "objects": ["본문에 나온 사물·장소·숫자 같은 낱말로, 그 자체는 핵심이 아니라 그리스도나 사단을 설명하는 재료인 것(예: 광야, 조각목)"],
  "side": ["길게 말했지만 핵심이 아닌 이야기(정리본에서 대지로 세우지 말 것)"]
 }
-points는 중요한 순서로 5~7개이고, 예화나 사례 자체를 key로 삼지 마세요(그것이 보여 주는 뜻이 핵심입니다). flow는 points의 내용으로만 쓰세요.
+points는 중요한 순서로(설교자가 못 박은 요지 → 그리스도·사단과 연결된 풀이와 듣는 사람의 응답 → 나머지) 5~7개이고, 예화나 사례 자체를 key로 삼지 마세요(그것이 보여 주는 뜻이 핵심입니다). flow는 points의 내용으로만 쓰세요.
 
 [받아쓰기 전체]
 ${transcript}`;
@@ -756,6 +758,9 @@ ${transcript}`;
     }
     return Math.round((Math.max(0, first) / Math.max(1, flat.length)) * 100);
   }
+  // 핵심에 달린 그리스도 쪽·사단 쪽 연결
+  const LINK = { christ: /그리스도|예수|복음|십자가|보혈|메시아|여자의후손|창3:15/, devil: /마귀|사단|사탄|뱀|흑암|어둠|죄의권세|귀신|악한영|저주|원수/ };
+  const linkOf = (p) => ['christ', 'devil'].filter((k) => LINK[k].test(norm(p[k]))).map((k) => [k, p[k]]);
   function tidyCorePoints(core, transcript) {
     if (!core || typeof core !== 'object' || !Array.isArray(core.points)) return null;
     const flat = String(transcript || '').replace(/[^가-힣A-Za-z0-9]/g, '');
@@ -782,12 +787,17 @@ ${transcript}`;
     // 중심 주제어가 설교자가 못 박은 문장에 없고 첫째 핵심은 있으면 첫째 핵심을 주제로(제목의 '단단한 널판' 대신 '보여 주신 모양대로')
     const q = norm(core.quote);
     const theme = core.theme && quoted(core.quote, flat) && !q.includes(norm(core.theme)) && q.includes(norm(points[0].key)) ? points[0].key : core.theme;
-    return { ...core, theme, points, outline, quote: quoted(core.quote, flat) ? core.quote : '', side: Array.isArray(core.side) ? core.side : [] };
+    // 본문 낱말보다 그리스도·사단과 연결된 핵심을 앞에(사용자 지정 2026-12-28). 첫째 요지와 응답은 자리를 지킨다.
+    const linked = points.some((p) => linkOf(p).length);
+    const rank = (p, i) => (i === 0 || !linked || p.type === '응답' || linkOf(p).length ? 0 : 1);
+    const ordered = points.map((p, i) => [p, rank(p, i), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
+    const objects = (Array.isArray(core.objects) ? core.objects : []).map((x) => norm(x)).filter((x) => x.length >= 2 && x !== norm(theme) && x !== norm(points[0].key));
+    return { ...core, theme, points: ordered, objects, outline, quote: quoted(core.quote, flat) ? core.quote : '', side: Array.isArray(core.side) ? core.side : [] };
   }
   const coreText = (core) => (core ? `[오늘 설교의 핵심 — 정리본의 뼈대]
 한 문장: ${core.sentence || ''}
 이어지는 논리: ${core.logic || ''}
-${core.points.map((p, i) => `${i + 1}. 「${p.key}」${p.means ? ` (= ${p.means})` : ''}: ${p.claim}${p.against ? ` ↔ 반대쪽: ${p.against}` : ''}${p.verse ? ` (${p.verse})` : ''}${p.text ? `\n   본문 해석: ${p.text}` : ''}${p.shown ? `\n   예화·사례가 보여 준 것: ${p.shown}` : ''}${p.apply ? `\n   적용: ${p.apply}` : ''}${p.must?.length ? `\n   꼭 쓸 말: ${p.must.join(', ')}` : ''}\n   근거 원문: ${p.quote}`).join('\n')}
+${core.points.map((p, i) => `${i + 1}. 「${p.key}」${p.means ? ` (= ${p.means})` : ''}: ${p.claim}${p.against ? ` ↔ 반대쪽: ${p.against}` : ''}${p.verse ? ` (${p.verse})` : ''}${p.text ? `\n   본문 해석: ${p.text}` : ''}${p.christ ? `\n   그리스도와 연결: ${p.christ}` : ''}${p.devil ? `\n   사단과 연결: ${p.devil}` : ''}${p.shown ? `\n   예화·사례가 보여 준 것: ${p.shown}` : ''}${p.apply ? `\n   적용: ${p.apply}` : ''}${p.must?.length ? `\n   꼭 쓸 말: ${p.must.join(', ')}` : ''}\n   근거 원문: ${p.quote}`).join('\n')}
 ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교의 몇 % 지점):\n${core.outline.map((o) => `- ${o.at}% [${o.kind}${o.role ? `·${o.role}` : ''}] ${o.about || ''}: ${o.point}`).join('\n')}\n` : ''}${core.side.length ? `곁다리(대지로 세우지 말고, 핵심을 설명할 때만 한 구절로): ${core.side.join(' / ')}\n` : ''}` : '');
   // 핵심 하나가 정리본에 담겼는가: 키워드(또는 같은 뜻으로 쓴 말)가 있고 주장 내용도 어느 정도 있어야 한다
   const coreNames = (p) => [p.key, ...(Array.isArray(p.same) ? p.same : [])].map((x) => norm(x)).filter((x) => x.length >= 3 || x === norm(p.key));
@@ -950,6 +960,15 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
       add('structure', '설교 구조 (본문 해석·예화의 뜻)', miss.length <= Math.floor(parts.length * 0.4), `${parts.length - miss.length}/${parts.length}${miss.length ? ` · 빠짐: ${miss.map((x) => `${x.p.key}의 ${x.kind}`).join(', ')}` : ''}`,
         `핵심을 받치는 다음 내용을 관련 대지에 한두 문장으로 풀어 넣으세요(예화는 줄거리가 아니라 보여 주는 뜻 중심으로): ${miss.map((x) => `「${x.p.key}」 ${x.kind} — ${x.x}`).join(' / ')}`);
     }
+    // 1-2-1. 구절의 낱말만 있고 그리스도·사단과의 연결이 빠지지 않았는지: 그 핵심을 다루는 대지 안에 연결 내용이 있어야 한다
+    const paras = body.map((b) => norm([b.heading, b.paragraphs]));
+    const links = cps.flatMap((p) => linkOf(p).map(([k, x]) => ({ p, k, x })));
+    if (links.length) {
+      const miss = links.filter(({ p, k, x }) => !paras.some((t) => coreIn(p, t) && LINK[k].test(t) && overlap(x, t) >= 0.45));
+      const name = { christ: '그리스도', devil: '사단' };
+      add('link', '구절과 그리스도·사단의 연결', miss.length <= Math.floor(links.length * 0.25), `${links.length - miss.length}/${links.length}${miss.length ? ` · 빠짐: ${miss.map((x) => `${x.p.key}↔${name[x.k]}`).join(', ')}` : ''}`,
+        `본문 낱말의 설명을 줄이고, 설교자가 그 구절을 그리스도나 사단과 연결한 다음 내용을 해당 대지에 풀어 쓰세요: ${miss.map((x) => `「${x.p.key}」 ${name[x.k]} — ${x.x}`).join(' / ')}`);
+    }
     // 1-3. 설교에서 핵심이라고 본 부분이 하나도 통째로 빠지지 않았는지, 곁다리가 끼어들지 않았는지
     const secsC = (notes.core?.outline || []).filter((o) => (o.words || []).length >= 2);
     const keep = secsC.filter((o) => o.role === '핵심');
@@ -984,7 +1003,9 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
       `빨강 ${red.length}곳${doc._autoRed ? `(앱이 ${doc._autoRed}곳 보충)` : ''}, 마귀 관련 발언 ${swHit}/${sw.length}, 마귀 대지 ${devilHead ? '있음' : '없음'}, 막는 것 ${hitBreak.join('·') || '없음'}${breakKeys.length ? `/${breakKeys.length}` : ''}`,
       `본론에 '무엇이「${theme}」${eul(theme)} 막는가와 그리스도의 이름으로 깨뜨림' 대지를 두고(제목에 마귀·사단 또는 '막는'이 드러나게), summary에도 한 줄 넣으세요. 노트의 contrast.break, break_keys(${breakKeys.join(', ')}), spiritual_warfare 중 핵심과 이어지는 대적·선포를 문장에 녹여 빨강으로 담으세요(원문을 줄줄이 붙여 넣지 말 것). 빠진 마귀 관련 발언: ${sw.filter((x) => overlap(x, redText) < 0.3).slice(0, 4).join(' / ')}`);
     // 4. 본문 핵심 언어
-    const keys = (notes.text_keys || []).map((k) => k.key).filter(Boolean);
+    // 그리스도·사단을 설명하는 재료일 뿐인 본문 낱말(광야·조각목)은 '꼭 넣기'와 '앞에 두기'에서 요구하지 않는다
+    const isObj = (w) => (notes.core?.objects || []).includes(norm(w));
+    const keys = (notes.text_keys || []).map((k) => k.key).filter(Boolean).filter((k) => !isObj(k));
     const missKeys = keys.filter((k) => !found(whole, head(k)));
     add('keys', '본문 핵심 언어', !missKeys.length, keys.length ? (missKeys.length ? `빠짐: ${missKeys.join(', ')}` : keys.join(', ')) : '노트에 없음',
       `빠진 본문 핵심 언어(${missKeys.join(', ')})를(같은 뜻·같은 맥락의 말로 풀어도 됩니다) 각각 관련 대지나 요약에 굵게+밑줄로 넣으세요.`);
@@ -992,7 +1013,7 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
     const rep = window.MN_REPEATED || [];
     const topN = rep.length ? rep[0][1] : 0;
     const topWords = rep.filter(([, c]) => c >= Math.max(8, topN * 0.5)).slice(0, 3).map(([w]) => w);
-    const heavy = [...new Set([...topWords, ...[...(notes.text_keys || [])].filter((k) => (k.weight || 0) >= 3).map((k) => k.key)])];
+    const heavy = [...new Set([...topWords, ...[...(notes.text_keys || [])].filter((k) => (k.weight || 0) >= 3).map((k) => k.key)])].filter((w) => !isObj(w));
     const headsAll = norm([doc.one_line, doc.summary, body.map((b) => b.heading)]);
     // 상위어는 앞(한 줄·요약·대지 제목)에 있고 본문 전체에서도 3번 이상 써야 통과
     const missHeavy = heavy.filter((k) => !found(headsAll, head(k)) || (topWords.includes(k) && count(k) + related(head(k)).reduce((a, x) => a + whole.split(x).length - 1, 0) < 3));
@@ -1118,7 +1139,7 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
     return n;
   }
   // 필수 항목: 이게 빠졌을 때만 보충 라운드를 돌린다. 나머지(권장)는 점수에만 반영한다(사용자 승인 2026-11-29).
-  const REQUIRED = new Set(['core', 'parts', 'theme', 'christ', 'devil', 'stated', 'pair', 'numbered', 'length']);
+  const REQUIRED = new Set(['core', 'link', 'parts', 'theme', 'christ', 'devil', 'stated', 'pair', 'numbered', 'length']);
   const missReq = (ck) => ck.filter((c) => !c.ok && REQUIRED.has(c.key));
   // 점검표 점수: 통과 1점, 필수 항목은 1점 더, 핵심은 무게 5, 분량은 무게 3(두 장을 넘기면 PDF에서 내용이 빠지므로 다른 항목보다 중요)
   const score = (ck) => ck.reduce((a, c) => a + (c.ok ? 1 + (REQUIRED.has(c.key) ? 1 : 0) + (c.key === 'length' ? 1 : 0) + (c.key === 'core' ? 3 : 0) : 0), 0);
@@ -1235,7 +1256,7 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
     // 설교자가 지난 설교들에서 쓴 어휘(MN_VOCAB)는 넣지 않는다. 한 번 나온 '망대', '인생·종교·문화 개혁'(인생만 12회)까지 '반드시 쓸 말'이 되어
     // 오늘 핵심과 상관없는 말이 정리본마다 끼어들었다(2026-12-27 1·2부).
     const countOf = (k) => flat.split(String(k).split(/[(]/)[0].replace(/[\s·]+/g, '')).length - 1;
-    const mustKeys = [...new Set([...(core ? core.points.map((p) => p.key) : []), ...CORE_KEYS.filter((k) => countOf(k) >= 2), ...topRep, ...(notes.text_keys || []).filter((c) => (c.weight || 0) >= 2).map((c) => c.key)])]
+    const mustKeys = [...new Set([...(core ? core.points.map((p) => p.key) : []), ...CORE_KEYS.filter((k) => countOf(k) >= 2), ...[...topRep, ...(notes.text_keys || []).filter((c) => (c.weight || 0) >= 2).map((c) => c.key)].filter((k) => !(core?.objects || []).includes(norm(k)))])]
       .filter((k) => k && countOf(k) > 0).slice(0, 18);
     // 실제 반복 횟수를 세어 중요도 판단에 쓰게 한다
     const counted = mustKeys.map((k) => `${k}(${countOf(k)}회)`);
@@ -1255,6 +1276,7 @@ ${core ? `${coreText(core)}
 - 설교의 구조에서 [예화]·[사례·간증]·[성경 인물·사건]인 부분은 줄거리를 옮기지 말고, 그것이 보여 주는 뜻과 함께 한두 문장으로 핵심 옆에 붙이세요. 이야기만 있고 뜻이 없으면 빼세요. [본문 해석]과 [적용·권면]을 예화보다 무겁게 다루세요. [곁다리]는 넣지 마세요.
 - '꼭 쓸 말'은 다른 말로 뭉개지 마세요. 설교자가 '실천·실행·행동'이라고 했으면 '순종'으로 바꾸지 말고 그 말을 쓰세요. 상징 풀이에 치우치지 말고, 설교자가 짚은 '어떤 사람'(행동하는 사람 등)이 무엇을 얻고 그렇지 않으면 어떻게 되는지를 한 대지나 한 문단으로 분명히 쓰고 초록으로 표시하세요.
 - [핵심] 부분은 하나도 빠뜨리지 마세요. intro는 [곁다리]인 행사·근황 이야기로 시작하지 말고, 설교자가 오늘 말씀의 이유와 요지를 밝힌 부분으로 시작하세요.
+- 성경 구절에 나온 낱말(사물·장소·숫자)을 설명하는 것보다 '그리스도와 연결', '사단과 연결'을 먼저, 더 길게 쓰세요. 구절의 낱말은 그 연결을 말하는 데 필요한 만큼만 쓰고, 재료나 모양 설명으로 문장을 늘리지 마세요. 대지 제목도 물건 이름만 쓰지 말고 그것이 가리키는 그리스도나 이겨야 할 사단의 일이 드러나게 쓰세요(예: '조각목과 은 받침' 대신 '반석이신 그리스도 위에').
 - 이야기 속 인물의 말이나 가정해서 한 말을 말씀의 주장처럼 쓰지 마세요.
 - 핵심을 말한 문장에 초록 표시를 하세요. 예화나 곁다리에는 초록을 쓰지 마세요.
 - 설교자의 구어를 여러 문장 그대로 붙여 넣지 말고('~하는 거예요', '알아들어요?') 뜻을 살려 문어체로 푸세요. 짧고 강한 한마디만 따옴표로 살리세요.
@@ -1265,8 +1287,8 @@ ${core ? `${coreText(core)}
 - [필수] 핵심과 반대되는 내용이 설교에 나오면 반드시 넣으세요. 대지마다 대조를 짝으로: 그리스도 쪽(아는 자·붙잡은 자)을 말하는 대지에는 같은 대지 안에 설교자가 대조한 반대쪽(모르는 자·알려고 하지 않는 자·빗나간 자, 노트 sections의 pair.against)을 한두 문장으로 함께 쓰세요. 예: '창 3:15 사실의 가치를 아는 자는 즉각 찾아낸다. 반면 그 사실에서 빗나가 가치를 못 느끼는 교회는 철학·심리학·종교로 전락하고, 잃어버려도 뭘 잃었는지 모르고 산다.'
 0-1. 설교자가 직접 밝힌 핵심(노트의 stated_core)과 요점(stated_points)이 있으면 그것이 정답입니다. one_line은 stated_core를 살려 쓰고, stated_points는 대지나 summary에 그대로 드러내세요.
 1. 설교의 중심 주제「${theme}」가 정리본의 주인공입니다. 제목·one_line·summary 첫 줄에 들어가고, 대지마다 이 주제와 어떻게 이어지는지 내용으로 드러나야 합니다. 같은 긴 구절을 대지 제목마다 되풀이하지 말고, 대지 제목은 각 대지의 고유한 내용을 짧게(15자 안팎) 쓰세요. 노트의 theme_notes(중심 주제에 대한 설명·본문 해설·의미)는 줄이지 말고 담으세요. 다른 어떤 규칙도 이 주제의 비중을 줄이면 안 됩니다.
-2. 그 주제를 둘러싼 그리스도와 마귀의 대립(아래 설명).
-3. 본문 핵심 언어(text_keys)와 반복·강조된 말.
+2. 설교자가 본문 구절을 가지고 그리스도나 마귀와 연결해 말한 내용, 그 주제를 둘러싼 그리스도와 마귀의 대립(아래 설명). 본문에 나온 낱말 자체보다 먼저입니다.
+3. 본문 핵심 언어(text_keys, 그리스도나 마귀와 연결된 것부터)와 반복·강조된 말.
 4. 예화, 마귀 관련 세부 선포, 용어 풀이, 여러 관점, 묵상 질문.
 
 구조 고정(마귀 쪽 대지도 위 핵심에 묶어 쓰세요: 1번 핵심대로 살지 못하게 막는 것과 그것을 이기는 싸움): 본론에는 반드시 '마귀 쪽: 무엇이「${theme}」${eul(theme)} 막는가(짓지 못하게·하지 못하게 하는 것)와 그것을 그리스도의 이름으로 깨뜨림'을 다루는 대지가 하나 있어야 합니다(노트의 contrast.break, break_keys, spiritual_warfare). 그리스도 쪽 대지와 마귀 쪽 대지가 함께 있어야 대립이 드러납니다.
@@ -1274,7 +1296,7 @@ ${core ? `${coreText(core)}
 중요:
 - 설교 전체 흐름을 고르게 담으세요. 본론(대지들)이 가장 길고 비중이 커야 하며, 결론은 짧게 마무리만 합니다.
 - 말씀은 언제나 그리스도와 마귀의 대립과 싸움입니다. 노트의 contrast(그리스도 쪽 ↔ 마귀 쪽)가 정리본의 뼈대입니다. one_line과 summary에 이 대립을 드러내고, 대지 순서도 이 대립이 보이게 짜세요(세울 것은 초록, 깨뜨릴 것은 빨강).
-- 그리스도 쪽과 마귀 쪽을 균형 있게 담으세요. 노트의 text_keys(이번 본문의 핵심 언어)는 대지 제목이나 요약에 드러나게 빠짐없이 쓰고 굵게+밑줄로 표시하세요. key_terms도 text_keys에서 고르세요. 그리스도 쪽 핵심 메시지(christ_side)는 초록으로 표시하세요.
+- 그리스도 쪽과 마귀 쪽을 균형 있게 담으세요. 노트의 text_keys(이번 본문의 핵심 언어)는 그것이 그리스도나 마귀와 어떻게 이어지는지와 함께 쓰고 굵게+밑줄로 표시하세요(사물 이름만 대지 제목이나 요약에 늘어놓지 말 것). key_terms도 text_keys에서 고르세요. 그리스도 쪽 핵심 메시지(christ_side)는 초록으로 표시하세요.
 ${mustKeys.length ? `- 받아쓰기에 나온 다음 핵심어는 정리본에 반드시 한 번 이상 쓰세요(괄호는 받아쓰기에서 나온 횟수): ${counted.join(', ')}
 - 중요도는 반복 횟수와 문맥상 강조(노트의 weight, emphasized)로 정하세요. 많이 반복되고 힘줘 말한 것일수록 one_line·summary·대지 제목과 초록 표시에 쓰고, 한두 번 스치듯 나온 것은 본문 속에 짧게만 넣으세요.
 ` : ''}- 노트의 spiritual_warfare(마귀·사단·뱀·귀신을 깨뜨리고 쫓아내는 내용)는 관련 대지 안에 녹여 빨간 표시로 꼭 드러내고, 있다면 summary에도 한 줄 넣으세요.
@@ -1434,7 +1456,7 @@ ${infoLine(meta)}
 ${notes && notes.core ? '0-0. 자료의 \'오늘_설교의_핵심\'이 문단의 뼈대입니다. 앞의 세 가지는 키워드를 그대로 써서 반드시 담으세요.\n' : ''}0-1. 설교 전체의 맥락과 흐름에서 핵심으로 이어지는 내용을 쓰세요. 핵심을 보완·설명하는 예화는 그 관계가 드러나게 넣고, 핵심과 전혀 이어지지 않는 곁가지만 빼세요.
 1. 설교의 중심 주제${theme ? `「${theme}」` : ''}를 첫 문장에 넣으세요. 제목 낱말과 실제 흐름이 다르면 실제 흐름을 따르세요.
 2. 말씀은 언제나 그리스도(복음, 창 3:15, 영적인 것, 영적 싸움)와 마귀(사단, 요 8:44, 육신, 뱀)의 대립과 싸움입니다. 이 설교에서 그 대립이 무엇인지 드러내세요.
-3. 본문 핵심 언어와 많이 반복·강조된 말을 살리세요.
+3. 본문 낱말 자체보다, 그 구절을 그리스도나 마귀와 연결해 말한 내용을 먼저 쓰세요. 그다음에 많이 반복·강조된 말을 살리세요.
 4. 마지막 문장은 결단·적용으로 맺으세요.
 형식: 한 문단, 6~9문장, 400~600자. 줄바꿈·목록·제목 없이 이어지는 문어체 문단. 설교자가 하지 않은 말을 지어내지 마세요.
 ${MARK_RULES}
