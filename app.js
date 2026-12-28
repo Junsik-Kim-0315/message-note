@@ -1140,6 +1140,7 @@
       const cleaned = Learn.clean(text); // 시간 표시·겹친 문단 같은 잡음 제거
       window.MN_CORE_CANDS = Learn.coreCands(cleaned.text.length > 50 ? cleaned.text : text); // 설교자가 밝힌 핵심 후보 문장
       window.MN_NUMBERED = Learn.numbered(cleaned.text.length > 50 ? cleaned.text : text); // 순서를 매긴 요점(세 번째는…)과 그 구절
+      window.MN_LISTS = Learn.lists(cleaned.text.length > 50 ? cleaned.text : text); // '다섯 가지', '두 번째는…'처럼 번호를 붙인 자리
       window.MN_REPEATED = Learn.repeated(cleaned.text.length > 50 ? cleaned.text : text, 10); // 직접 센 반복 상위어 [[말, 횟수]]
       window.MN_PHRASES = Learn.phrases(cleaned.text.length > 50 ? cleaned.text : text); // 되풀이된 구절 [[구절, 횟수]]
       window.MN_PEOPLE = Learn.people(cleaned.text.length > 50 ? cleaned.text : text); // 설교자가 짚은 '어떤 사람'(실천하는 사람에게…)
