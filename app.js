@@ -1110,6 +1110,8 @@
 
   // ---------- 최종 정리 ----------
   let finalBusy = false;
+  // 정리가 끝났음을 먼저 표시해야 뒤따르는 완료·실패 표시가 위 진행 막대를 치울 수 있다(updateProgress는 정리 중이면 막대를 건드리지 않음)
+  function endFinal() { finalBusy = false; stepNow = null; clearInterval(rateTimer); syncStop(); }
   async function makeFinal() {
     const edited = $('trEditWrap').hidden ? '' : $('trEdit').value.trim();
     const text = edited || transcriptText();
@@ -1164,6 +1166,7 @@
       if (!$('sermonText').value.trim() && doc.scripture_main) $('sermonText').value = doc.scripture_main;
       persist();
       await renderFinal();
+      endFinal();
       flow(2, 'done', '정리 완료', `아래에서 확인하고 드라이브에 저장하세요 · ${S.learnNote}`);
       archive();
     } catch (e) {
@@ -1172,15 +1175,16 @@
         await renderFinal();
         if (!S.final) $('resEmpty').textContent = "정리를 중단했어요. '정리만 다시 하기'를 누르면 다시 정리해요.";
         $('resActions').hidden = false;
+        endFinal();
         flow(2, 'error', '정리를 중단했어요', "받아쓰기는 그대로 있어요. '정리만 다시 하기'로 다시 할 수 있어요.");
       } else {
         $('resEmpty').textContent = `정리하지 못했어요: ${e.message}`;
         $('resActions').hidden = false;
+        endFinal();
         flow(2, 'error', '정리 실패', e.message);
       }
     }
-    if (ownLock && !rec) { try { await wakeLock?.release(); } catch (e) {} wakeLock = null; }
-    finalBusy = false; syncStop();
+    if (ownLock && !rec) { const lock = wakeLock; wakeLock = null; try { await lock?.release(); } catch (e) {} }
   }
 
   async function renderFinal() {
