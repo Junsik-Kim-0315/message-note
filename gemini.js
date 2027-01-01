@@ -4,7 +4,7 @@
   const CORE_KEYS = ['그리스도', '복음', '영적 싸움', '재창조'];
   const MARK_RULES = `색깔 표시 문법(문장 안에 그대로 넣기):
 - [[g|...]] 초록 형광: 그리스도 쪽 핵심 메시지(복음, 창 3:15, 영적 싸움에서 이김, 재창조, 성막·헌신 등). 문서 전체에서 6~10곳.
-- [[r|...]] 빨간 형광: 마귀·사단·사탄·뱀(옛 뱀, 창 3장의 뱀)·귀신·악한 영·흑암의 권세·정사와 권세·저주·참소와 관련된 핵심 내용과 구절(예: 요 8:44, 요일 3:8, 창 3:15 '뱀의 머리', 엡 6:10-18, 마 12:28-29, 눅 10:19). 특히 '깨뜨리다·내어쫓다·박살 내다·결박하다·멸하다·떠나가라·~할지어다' 같은 대적·선포 표현과 함께 나오면 반드시 빨강으로 표시한다. 단, 낱말이 나왔다고 무조건 칠하지 않는다: 이 설교의 핵심과 연관되거나 핵심과 대조되는 마귀 쪽 내용(핵심을 막는 것, 그것을 깨뜨리는 선포)으로서 맥락과 흐름상 중요한 곳에만 칠한다. 지나가며 한 말이나 뉘앙스가 그리스도·회복 쪽으로 바뀐 구절은 칠하지 않는다. 그런 핵심 마귀 쪽 내용은 본론과 요약에 빠뜨리지 않는다.
+- [[r|...]] 빨간 형광: 마귀·사단·사탄·뱀(옛 뱀, 창 3장의 뱀)·귀신·악한 영·흑암의 권세·정사와 권세·저주·참소와 관련된 핵심 내용과 구절(예: 요 8:44, 요일 3:8, 창 3:15 '뱀의 머리', 엡 6:10-18, 마 12:28-29, 눅 10:19). 문서 전체에서 4~8곳이며 초록보다 많지 않게, 한 곳은 한 구절로 짧게 칠한다. 특히 '깨뜨리다·내어쫓다·박살 내다·결박하다·멸하다·떠나가라·~할지어다' 같은 대적·선포 표현과 함께 나오는 핵심 구절을 먼저 고른다. 단, 낱말이 나왔다고 무조건 칠하지 않는다: 이 설교의 핵심과 연관되거나 핵심과 대조되는 마귀 쪽 내용(핵심을 막는 것, 그것을 깨뜨리는 선포)으로서 맥락과 흐름상 중요한 곳에만 칠한다. 지나가며 한 말이나 뉘앙스가 그리스도·회복 쪽으로 바뀐 구절은 칠하지 않는다. 그런 핵심 마귀 쪽 내용은 본론과 요약에 빠뜨리지 않는다.
 - [[y|...]] 노란 형광: 각 대지에서 중요한 문장. 대지마다 1~3곳.
 - [[t|...]] 핵심 용어(굵게+밑줄): 은혜, 언약, 회개 같은 신앙 핵심 용어가 처음 나올 때.
 - [[v|...]] 성경 구절 인용: 예) [[v|요한복음 3:16]] 또는 인용된 말씀 본문.
@@ -950,6 +950,71 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
     (doc.key_terms || []).forEach((x) => { x.meaning = P(x.meaning); });
     return n;
   }
+  // ---------- 그리스도 쪽과 마귀 쪽의 균형 ----------
+  // 2026-12-31: 첫 정리본은 초록 7·빨강 4였는데 보충·줄이기와 앱의 빨강 보충을 거치며 초록 4·빨강 19가 되고,
+  // 마귀 관련 발언 11개가 받아쓰기 원문 그대로 붙었다. 마귀 쪽은 꼭 담되, 그리스도 쪽을 덮지 않게 앱이 마지막에 맞춘다.
+  const GREEN_MIN = 6;
+  // 색을 칠하는 글(한 줄·요약·서론·대지 문단·결론)을 하나씩 바꾼다. at: 어디에 있는 글인지
+  function eachText(doc, f) {
+    const A = (a, at) => (Array.isArray(a) ? a.map((t, i) => (typeof t === 'string' ? f(t, `${at}${i}`) : t)) : typeof a === 'string' ? f(a, `${at}0`) : a);
+    doc.one_line = A(doc.one_line, 'one'); doc.summary = A(doc.summary, 'sum'); doc.intro = A(doc.intro, 'intro');
+    (doc.body || []).forEach((b, i) => { b.paragraphs = A(b.paragraphs, `body${i}-`); });
+    doc.conclusion = A(doc.conclusion, 'end');
+  }
+  // 초록이 모자라면 오늘의 핵심·그리스도 쪽 내용을 말한 문장을 초록으로 칠한다(표시가 없고 마귀 쪽이 아닌 문장만, 글 하나에 한 곳)
+  function fillGreen(doc, notes) {
+    let need = GREEN_MIN - marksOf(doc, 'g').length;
+    if (need <= 0) return 0;
+    const src = [...(notes.core?.points || []).flatMap((p) => [`${p.key} ${p.means || ''} ${p.claim || ''}`, p.christ]), ...(notes.christ_side || []).map((x) => x.quote), notes.contrast?.build, notes.flow3?.grace, notes.flow3?.life].filter(Boolean).map(norm);
+    const cand = [];
+    eachText(doc, (t, at) => {
+      if (/\[\[g\|/.test(t) || /^(첫|둘|셋|넷|다섯|여섯|일곱)째/.test(t)) return t;
+      let best = null;
+      for (const s of t.split(/(?<=[.!?])\s+/)) {
+        if (s.length < 15 || s.length > 130 || /\[\[|\]\]/.test(s) || window.Markup.isDevil(s) || /^(반면|그러나|하지만)|못하|않으면/.test(s)) continue;
+        const sc = Math.max(0, ...src.map((x) => overlap(s, x))) + (window.Markup.isChrist(s) ? 0.15 : 0) + (/^(one|sum|end)/.test(at) ? 0.1 : 0);
+        if (sc >= 0.45 && (!best || sc > best.sc)) best = { at, s, sc };
+      }
+      if (best) cand.push(best);
+      return t;
+    });
+    const pick = new Map(cand.sort((a, b) => b.sc - a.sc).slice(0, need).map((c) => [c.at, c.s]));
+    eachText(doc, (t, at) => (pick.has(at) ? t.replace(pick.get(at), (s) => s.replace(/^(.*?)([.!?]?)$/, '[[g|$1]]$2')) : t));
+    return pick.size;
+  }
+  // 빨강이 초록보다 많아지면 덜 중요한 빨강부터 표시만 벗긴다(글은 그대로). 대적 선포와 이 설교에서 막는 것은 남긴다
+  const redLimit = (doc) => Math.max(5, marksOf(doc, 'g').length);
+  const RED = /\[\[r\|([^\[\]]*)\]\]/g;
+  function capRed(doc) {
+    const all = [];
+    eachText(doc, (t, at) => {
+      let k = 0;
+      t.replace(RED, (m, x) => {
+        const sc = (/깨뜨|깨어|결박을|결박하|결박할|쫓|멸하|밟|원수의|무너|박살|꺾|떠나가|할지어다|요\s?8:44/.test(x) ? 3 : 0)
+          + ((window.MN_BREAK_KEYS || []).some((w) => overlap(w, norm(x)) >= 0.6) ? 2 : 0)
+          + (/^(one|sum)/.test(at) ? 2 : 0) + (/^end/.test(at) ? 1 : 0) - k * 2 - (x.length > 70 ? 1 : 0);
+        all.push({ id: `${at}#${k++}`, sc, i: all.length });
+        return m;
+      });
+      return t;
+    });
+    const over = all.length - redLimit(doc);
+    if (over <= 0) return 0;
+    const drop = new Set(all.sort((a, b) => a.sc - b.sc || b.i - a.i).slice(0, over).map((x) => x.id));
+    eachText(doc, (t, at) => { let k = 0; return t.replace(RED, (m, x) => (drop.has(`${at}#${k++}`) ? x : m)); });
+    return over;
+  }
+  // 색 마무리: 앱의 빨강 보충 → 초록 채우기 → 빨강 덜기. 남은 빨강 보충 수를 돌려준다
+  function paint(doc, notes) {
+    const before = marksOf(doc, 'r').length;
+    redAll(doc);
+    fillGreen(doc, notes);
+    capRed(doc);
+    return Math.max(0, marksOf(doc, 'r').length - before);
+  }
+  // 받아쓰기 원문을 거의 그대로 옮긴 마귀 관련 발언
+  const COPY_MAX = 3;
+  const copied = (notes, whole) => (notes.spiritual_warfare || []).filter((x) => String(x).length >= 15 && overlap(x, whole) >= 0.85);
   // 두 장 한도: pdf.js가 두 장에 13px 안팎으로 담는 본문 글자 수(실측 약 3,600자)에 맞춘 값. 하한은 두지 않는다
   const GOAL_LEN = 3400; // 모델에게 주는 한도
   const MAX_LEN = 3700; // 점검표가 넘쳤다고 보는 기준
@@ -1027,24 +1092,28 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
     // 2. 그리스도 쪽
     const green = marksOf(doc, 'g');
     const christ = ['그리스도', '복음', '여자의후손', '창3:15', '영적싸움', '재창조'].filter((w) => whole.includes(w));
-    add('christ', '그리스도 쪽 (복음·창 3:15·영적 싸움·재창조)', green.length >= 4 && christ.length >= 3, `초록 ${green.length}곳, ${christ.join('·') || '없음'}`,
+    add('christ', '그리스도 쪽 (복음·창 3:15·영적 싸움·재창조)', green.length >= GREEN_MIN && christ.length >= 3, `초록 ${green.length}곳, ${christ.join('·') || '없음'}`,
       '노트의 christ_side와 contrast.build를 초록 표시로 보충하세요(그리스도, 복음, 창 3:15 여자의 후손, 영적 싸움, 재창조 중 설교에 나온 것).');
     // 3. 마귀 쪽: 주제를 막는 것과 깨뜨림
     const red = marksOf(doc, 'r');
     const breakKeys = (notes.break_keys || []).map(head).filter(Boolean);
-    const hitBreak = breakKeys.filter((k) => found(whole, k));
+    // '창세기 3장 옛사람 체질'처럼 긴 말은 글자 그대로 나오지 않는다 → 낱말이 절반 넘게 겹치면 담긴 것으로 본다
+    const hitBreak = (notes.break_keys || []).filter((k) => head(k)).filter((k) => found(whole, head(k)) || overlap(k, whole) >= 0.6).map(head);
     // 제목에 '마귀'가 없어도 '영적 싸움'·'깨뜨리는' 대지면 마귀 쪽 대지다(2026-12-28: '예배 실패를 깨뜨리는 영적 싸움'이라고 줄인 더 나은 보충본이 이것 때문에 버려졌다)
-    const devilHead = body.some((b) => /마귀|사단|사탄|원수|뱀|막는|못하게|굴레|요8:44|육신|흑암|중독|잃게|빼앗|영적싸움|영적전쟁|대적|깨뜨리/.test(norm(b.heading)));
-    // 노트의 spiritual_warfare(대적·선포·마귀 관련 발언)가 정리본 빨강에 얼마나 담겼는지
+    const devilHead = body.some((b) => /마귀|사단|사탄|원수|뱀|막는|못하게|굴레|요8:44|육신|흑암|중독|잃게|빼앗|영적싸움|영적전쟁|대적|깨뜨리|귀신|결박|쫓|옛사람|멸하/.test(norm(b.heading)));
+    // 노트의 spiritual_warfare(대적·선포·마귀 관련 발언)가 정리본에 얼마나 담겼는지. 빨강 안에서만 세면 빨강을 늘려야 통과하므로 글 전체에서 본다
     const sw = (notes.spiritual_warfare || []).filter((x) => String(x).length >= 8);
-    const redText = norm(red);
-    const swHit = sw.filter((x) => overlap(x, redText) >= 0.3).length;
+    const swHit = sw.filter((x) => overlap(x, whole) >= 0.45).length;
     // 발언을 많이 담으라고 하면 선포 문장을 그대로 이어 붙여 핵심이 묻힌다(2026-12-27 2부) → 세 개면 충분
     const swOk = sw.length < 2 || swHit >= Math.min(3, Math.ceil(sw.length * 0.6));
-    const okDevil = red.length >= 3 && devilHead && swOk && (!breakKeys.length || hitBreak.length >= Math.min(2, breakKeys.length)) && /마귀|사단|사탄|막|못하게|굴레|요8:44|육신|흑암|중독/.test(top);
+    const okDevil = red.length >= 3 && devilHead && swOk && (!breakKeys.length || hitBreak.length >= Math.min(2, breakKeys.length)) && /마귀|사단|사탄|막|못하게|굴레|요8:44|육신|흑암|중독|귀신|옛사람/.test(top);
     add('devil', '마귀 쪽 (막고 빼앗는 것과 깨뜨림)', okDevil,
-      `빨강 ${red.length}곳${doc._autoRed ? `(앱이 ${doc._autoRed}곳 보충)` : ''}, 마귀 관련 발언 ${swHit}/${sw.length}, 마귀 대지 ${devilHead ? '있음' : '없음'}, 막는 것 ${hitBreak.join('·') || '없음'}${breakKeys.length ? `/${breakKeys.length}` : ''}`,
-      `본론에 '무엇이「${theme}」${eul(theme)} 막는가와 그리스도의 이름으로 깨뜨림' 대지를 두고(제목에 마귀·사단 또는 '막는'이 드러나게), summary에도 한 줄 넣으세요. 노트의 contrast.break, break_keys(${breakKeys.join(', ')}), spiritual_warfare 중 핵심과 이어지는 대적·선포를 문장에 녹여 빨강으로 담으세요(원문을 줄줄이 붙여 넣지 말 것). 빠진 마귀 관련 발언: ${sw.filter((x) => overlap(x, redText) < 0.3).slice(0, 4).join(' / ')}`);
+      `빨강 ${red.length}곳${doc._autoRed ? `(앱이 ${Math.min(doc._autoRed, red.length)}곳 보충)` : ''}, 마귀 관련 발언 ${swHit}/${sw.length}, 마귀 대지 ${devilHead ? '있음' : '없음'}, 막는 것 ${hitBreak.join('·') || '없음'}${breakKeys.length ? `/${breakKeys.length}` : ''}`,
+      `본론에 '무엇이「${theme}」${eul(theme)} 막는가와 그리스도의 이름으로 깨뜨림' 대지를 두고(제목에 마귀·사단 또는 '막는'이 드러나게), summary에도 한 줄 넣으세요. 노트의 contrast.break, break_keys(${breakKeys.join(', ')}), spiritual_warfare 중 핵심과 이어지는 것 한두 개만 뜻을 살려 문장에 녹이세요(받아쓰기 원문을 그대로 붙여 넣지 말 것). 마귀 쪽은 이 대지 하나와 summary 한 줄이면 충분하니 다른 대지까지 늘리지 말고, 그리스도 쪽 문장과 초록 표시를 줄이지 마세요.`);
+    // 3-1. 균형: 마귀 쪽이 그리스도 쪽을 덮지 않는지(사용자 2026-12-31: 사단에 초점을 맞춘 것은 좋으나 너무 치우침)
+    const cp = copied(notes, norm([doc.one_line, doc.summary, doc.intro, body.map((b) => b.paragraphs), doc.conclusion]));
+    add('balance', '그리스도 쪽과 마귀 쪽의 균형', red.length <= redLimit(doc) && cp.length <= COPY_MAX, `초록 ${green.length}곳 · 빨강 ${red.length}곳, 원문 그대로 옮긴 마귀 관련 발언 ${cp.length}개`,
+      `마귀 관련 발언은 핵심을 드러내는 ${COPY_MAX}개까지만 남기고, 나머지는 빼거나 한 문장으로 줄이세요. 그 자리에는 그리스도가 하신 일과 받은 은혜, 그리하여 살 삶을 쓰세요: ${cp.slice(0, 6).join(' / ')}`);
     // 4. 본문 핵심 언어
     // 그리스도·사단을 설명하는 재료일 뿐인 본문 낱말(광야·조각목)은 '꼭 넣기'와 '앞에 두기'에서 요구하지 않는다
     const isObj = (w) => (notes.core?.objects || []).includes(norm(w));
@@ -1189,7 +1258,7 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
     return n;
   }
   // 필수 항목: 이게 빠졌을 때만 보충 라운드를 돌린다. 나머지(권장)는 점수에만 반영한다(사용자 승인 2026-11-29).
-  const REQUIRED = new Set(['core', 'link', 'parts', 'theme', 'christ', 'devil', 'stated', 'pair', 'numbered', 'lists', 'length']);
+  const REQUIRED = new Set(['core', 'link', 'parts', 'theme', 'christ', 'devil', 'balance', 'stated', 'pair', 'numbered', 'lists', 'length']);
   const missReq = (ck) => ck.filter((c) => !c.ok && REQUIRED.has(c.key));
   // 점검표 점수: 통과 1점, 필수 항목은 1점 더, 핵심은 무게 5, 분량은 무게 3(두 장을 넘기면 PDF에서 내용이 빠지므로 다른 항목보다 중요)
   const score = (ck) => ck.reduce((a, c) => a + (c.ok ? 1 + (REQUIRED.has(c.key) ? 1 : 0) + (c.key === 'length' ? 1 : 0) + (c.key === 'core' ? 3 : 0) : 0), 0);
@@ -1292,14 +1361,17 @@ ${core.outline?.length ? `설교의 구조(순서대로, 앞의 숫자는 설교
       if (scTidy && (!d.stated_core || overlap(scTidy, norm(d.stated_core)) < 0.6)) d.stated_core = scTidy;
       if (d.stated_core) d.stated_core = tidyCore(d.stated_core);
       d._lord = (d._lord || 0) + lordToChrist(d, transcript);
-      d._autoRed = (d._autoRed || 0) + redAll(d);
+      d._autoRed = (d._autoRed || 0) + paint(d, notes);
       return d;
     };
     const judge = (d) => checkDoc(autofix(d), notes, theme, meta);
-    // 지금 정리본 빨강에 담긴 마귀 관련 발언(노트 spiritual_warfare 중). 줄이거나 보충할 때 이것이 빠지면 '마귀 쪽' 필수 항목이 떨어져
-    // 줄인 결과가 버려지고 분량을 넘긴 채 끝난다(2026-12-06 1부 로그: 6/10 → 5/10, 4/10으로 줄이기 2번 모두 버려짐) → 지킬 목록으로 넘긴다
-    const swKept = (d) => { const rt = norm(marksOf(d, 'r')); return (notes.spiritual_warfare || []).filter((x) => String(x).length >= 8 && overlap(x, rt) >= 0.3); };
-    const keepRed = (d) => { const k = swKept(d); return k.length ? `\n빨강으로 담긴 아래 마귀 관련 발언(대적·선포)은 줄이더라도 빨강 표시와 함께 꼭 남기세요(문장을 짧게 다듬는 것은 괜찮음):\n${k.map((x) => `- ${x}`).join('\n')}\n` : ''; };
+    // 줄이거나 보충할 때 지킬 것: 예전에는 마귀 쪽 발언만 원문으로 넘겨(12/6 1부) 고칠 때마다 마귀 쪽은 늘고 초록은 사라졌다(12/31).
+    // → 초록 문장과 빨강 문장을 정리본에 쓰인 말 그대로, 같은 무게로 넘긴다
+    const keepMarks = (d) => {
+      const list = (k, n) => marksOf(d, k).map((x) => window.Markup.strip(x).trim()).filter((x) => x.length >= 8).slice(0, n).map((x) => `- ${x}`).join('\n');
+      const gs = list('g', 10), rs = list('r', 5);
+      return `${gs ? `\n그리스도 쪽 핵심인 아래 초록 문장은 초록 표시와 함께 꼭 남기세요(짧게 다듬는 것은 괜찮음):\n${gs}\n` : ''}${rs ? `\n마귀 쪽인 아래 빨강 구절도 남기되 더 늘리지 마세요:\n${rs}\n` : ''}`;
+    };
     // 정리본의 주인공: 노트의 중심 주제 → 가장 무거운 본문 핵심어 → 사용자가 적은 제목의 첫 말
     const theme = String(notes.central_theme || [...(notes.text_keys || [])].sort((a, b) => (b.weight || 0) - (a.weight || 0))[0]?.key || (meta.title || '').split(/[\s,·]/)[0] || '').trim();
     // 상시 축(그리스도·영적 싸움·재창조)과 이번 본문 핵심어 가운데 받아쓰기에 실제로 나온 말은 정리본에서 빠지지 않게 목록으로 넘긴다
@@ -1353,7 +1425,7 @@ ${core ? `${coreText(core)}
 - 그리스도 쪽과 마귀 쪽을 균형 있게 담으세요. 노트의 text_keys(이번 본문의 핵심 언어)는 그것이 그리스도나 마귀와 어떻게 이어지는지와 함께 쓰고 굵게+밑줄로 표시하세요(사물 이름만 대지 제목이나 요약에 늘어놓지 말 것). key_terms도 text_keys에서 고르세요. 그리스도 쪽 핵심 메시지(christ_side)는 초록으로 표시하세요.
 ${mustKeys.length ? `- 받아쓰기에 나온 다음 핵심어는 정리본에 반드시 한 번 이상 쓰세요(괄호는 받아쓰기에서 나온 횟수): ${counted.join(', ')}
 - 중요도는 반복 횟수와 문맥상 강조(노트의 weight, emphasized)로 정하세요. 많이 반복되고 힘줘 말한 것일수록 one_line·summary·대지 제목과 초록 표시에 쓰고, 한두 번 스치듯 나온 것은 본문 속에 짧게만 넣으세요.
-` : ''}- 노트의 spiritual_warfare(마귀·사단·뱀·귀신을 깨뜨리고 쫓아내는 내용)는 관련 대지 안에 녹여 빨간 표시로 꼭 드러내고, 있다면 summary에도 한 줄 넣으세요.
+` : ''}- 노트의 spiritual_warfare(마귀·사단·뱀·귀신을 깨뜨리고 쫓아내는 내용)는 관련 대지 안에 녹여 빨간 표시로 꼭 드러내고, 있다면 summary에도 한 줄 넣으세요. 단, 핵심을 드러내는 것 2~3개만 골라 뜻을 살려 쓰고, 나머지를 줄줄이 옮기지 마세요. 마귀 쪽을 주로 다루는 대지는 하나면 되고, 나머지 대지는 그리스도가 하신 일과 그것을 누리는 삶이 주가 되게 쓰세요(반대쪽은 한두 문장의 짝으로만).
 - one_line과 초록 표시는 노트의 big_idea와 각 대지의 핵심 주장에서 뽑으세요(마지막 당부만으로 채우지 마세요).
 - 구체성을 지키세요: 대지마다 설교자가 실제로 든 예화·인물·사건·본문 해설 세부(예: 초기 성경 번역자의 마가복음 번역 일화, 엘리야와 7천 명, 금·은·동과 실·기름·향품·보석의 의미)를 하나 이상 넣고, 설교자의 표현을 살리세요. '~해야 합니다'로 끝나는 일반론 문장만으로 채우면 잘못된 정리입니다. 서론에는 설교가 실제로 어떻게 말씀으로 들어갔는지(첫 본문·첫 질문·현실 진단)를 짧게 담으세요. 농담·일상 이야기도 핵심이나 흐름에 이어지면(핵심을 설명·보완하거나 다음 말씀으로 연결되면) 넣되, 그 이야기가 핵심과 어떻게 이어지는지를 쓰세요. 이어지지 않는 농담과 인사·광고는 빼세요. '설교자가 농담으로 주의를 환기하며'처럼 설교자의 행동만 묘사하는 문장은 쓰지 마세요.
 - 노트에 없는 내용을 설교자가 한 말처럼 지어내지 마세요('여러 관점'은 본문 배경 지식을 보충해도 됩니다).
@@ -1405,7 +1477,7 @@ ${miss.map((c, i) => `${i + 1}. ${REQUIRED.has(c.key) ? '[필수] ' : ''}${c.lab
 
 이미 통과한 항목은 아래 기준을 계속 지켜야 합니다(보충하다가 이 항목이 빠지면 보충 결과는 버려집니다):
 ${check.filter((c) => c.ok && c.key !== 'length').map((c) => `- ${c.label}: 지금 상태 ${c.detail}`).join('\n') || '- 없음'}
-${keepRed(out)}기존 문장·표시·예화를 지우거나 일반론으로 바꾸지 말고, 빠진 것만 보충하세요. 특히 summary 3줄의 흐름(받은 은혜 → 싸울 것 → 그리하여 살 삶), 마귀 쪽 대지와 빨강 표시, 대지 안의 대조 짝은 건드리지 마세요.
+${keepMarks(out)}기존 문장·표시·예화를 지우거나 일반론으로 바꾸지 말고, 빠진 것만 보충하세요. 특히 summary 3줄의 흐름(받은 은혜 → 싸울 것 → 그리하여 살 삶), 마귀 쪽 대지와 빨강 표시, 대지 안의 대조 짝은 건드리지 마세요.
 전체 분량은 ${GOAL_LEN}자를 넘지 않게, 대지 제목은 15자 안팎으로 지키세요. 한도 안이면 보충하느라 다른 문장을 줄이지 않아도 됩니다. 한도를 넘칠 때만 여러 관점·용어 풀이·묵상 질문을 줄이세요. 같은 JSON 형식과 표시 문법으로, JSON 하나만 출력하세요.
 ${MARK_RULES}
 
@@ -1422,7 +1494,7 @@ ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, secti
         let lost = lostReq(check, best.ck).map((c) => c.key);
         // 빠졌던 오늘 핵심이 채워졌으면, 형식 항목 하나가 떨어진 정도로 버리지 않는다
         const okAt = (ck, k) => ck.find((c) => c.key === k)?.ok;
-        if (lost.length === 1 && ['theme', 'christ', 'numbered'].includes(lost[0]) && !okAt(check, 'core') && okAt(best.ck, 'core')) lost = [];
+        if (lost.length === 1 && ['theme', 'christ', 'numbered', 'balance'].includes(lost[0]) && !okAt(check, 'core') && okAt(best.ck, 'core')) lost = [];
         // 내용을 채우다 분량만 넘친 것은 받아 두고 아래 '줄이기'에서 맞춘다(2026-12-28 2부: 22점→29점 보충본이 62자 넘쳐 버려졌다)
         const lenOnly = lost.length === 1 && lost[0] === 'length' && bodyLen(best.d) <= MAX_LEN * 1.25;
         if (lenOnly) lost = [];
@@ -1445,7 +1517,7 @@ ${JSON.stringify({ central_theme: notes.central_theme, flow3: notes.flow3, secti
 - 대지 수, 길지 않은 대지 제목, 표시([[g|…]] [[r|…]] [[t|…]] [[v|…]] [[y|…]]), 설교자가 직접 밝힌 핵심${core ? `, 오늘 설교의 핵심(${core.points.map((p) => p.key).join(', ')})` : ''}${core?.points.some((p) => linkOf(p).length) ? ', 본문 구절을 그리스도나 사단과 연결한 문장' : ''}, 그리스도와 마귀의 대조 짝은 그대로 두세요.
 ${notes.lists.length ? `- '첫째, 둘째…' 목록의 줄(${notes.lists.flatMap((l) => l.items.map((it) => it.key)).join(', ')})은 하나도 지우거나 합치지 마세요.\n` : ''}- 핵심과 거리가 먼 예화, 같은 말을 되풀이한 문장, 긴 인용, 수식어를 줄이세요. 여러 관점·용어 풀이·묵상 질문도 짧게 하세요.
 - 새 내용은 넣지 마세요. 같은 JSON 형식으로, JSON 하나만 출력하세요.
-${keepRed(out)}${MARK_RULES}
+${keepMarks(out)}${MARK_RULES}
 
 [정리본]
 ${JSON.stringify(out, null, 1)}`;
@@ -1496,9 +1568,9 @@ ${vs.map((s, i) => `${i + 1}. ${s}`).join('\n')}` }], { json: true, temperature:
     // 보충·줄이기·말투 고치기로 새로 생긴 '주님'과 표시 밖 마귀 쪽 말을 한 번 더 마무리한다(채점 전에도 같은 처리를 했다)
     out._lord = (out._lord || 0) + lordToChrist(out, transcript);
     // 빨강 마무리: 표시 밖에 남은 마귀·사단·저주·참소·흑암·결박 등을 빨강으로 감싼다
-    const red2 = redAll(out);
+    const red2 = paint(out, notes);
     out._autoRed = (out._autoRed || 0) + red2;
-    if (red2) check = checkDoc(out, notes, theme, meta);
+    check = checkDoc(out, notes, theme, meta);
     out._check = check.map(({ key, label, ok, detail }) => ({ key, label, ok, detail }));
     out._notes = notes;
     out._theme = theme;
